@@ -100,6 +100,8 @@ namespace PackageBundlerTool
             ["btn_undo_remove"] = new[] { "元に戻す", "Undo" },
             ["tip_undo_remove"] = new[] { "一覧から外す前に戻します。「変更を保存」を押すと外したものは消えます。", "Put it back. Removed items are cleared when you save changes." },
             ["drop_overlay"]   = new[] { "＋ 離して追加", "+ Release to add" },
+            ["scan_overlay"]   = new[] { "更新版を探しています…", "Looking for newer versions…" },
+            ["scan_note"]      = new[] { "見つかったパッケージには「更新版？」が出ます", "Packages with a newer version will show \"Newer?\"" },
             ["btn_relocate"]   = new[] { "参照先を変更", "Relink" },
             ["tip_relocate"]   = new[] { "見つからないファイルの参照先を選び直します", "Choose where the missing file is now" },
             ["import_count"]   = new[] { "{0} 個中 {1} 個を入れる", "{1} of {0} packages will be imported" },
@@ -1200,6 +1202,7 @@ namespace PackageBundlerTool
         {
             public string[] assetPaths;
             public string name;
+            public string origin = "";   // 見つかった元のファイル（zip の中ならその zip）。更新版を探す場所に使う
         }
 
         /// <summary>
@@ -1219,6 +1222,8 @@ namespace PackageBundlerTool
             public string dir, assetPath, name, exportName;
             public string pkgName, matchFrom;   // 書き出す名前（元のファイルが見つかればその名前）
             public int match = -1;              // 一致した元のパッケージ（OriginIndex.Cands の番号）
+            public int baseMatch = -1;          // まとめる前に一致していた元のパッケージ（MochiFitter のベリルなど）
+            public bool groupMain;              // 丸ごと入れるツールの本体フォルダ
             public bool nameEdited, matched;
             public volatile bool scanned;
             public Guid[] guids;
@@ -1391,6 +1396,9 @@ namespace PackageBundlerTool
             foreach (var kv in overlap)
             {
                 int eq; equal.TryGetValue(kv.Key, out eq);
+                // 中身を比べられるフォルダは、元のパッケージと同じファイルが 1 つでも違えば別物とみなす
+                // （古い版が入っているのに新しい版の名前が付くと、更新版のお知らせが出なくなるため）
+                if (n.hashes != null && eq < kv.Value) continue;
                 bool better = eq > bestEq || (eq == bestEq && kv.Value > bestOv)
                     || (eq == bestEq && kv.Value == bestOv && best >= 0
                         && VersionUtil.IsNewer(OriginIndex.Cands[kv.Key].path, OriginIndex.Cands[best].path));
@@ -1425,7 +1433,7 @@ namespace PackageBundlerTool
                         if (c.scanned && !c.matched) { Match(c); changed = true; }
                 }
             }
-            if (changed) SyncWholeGroups();
+            if (changed) { UnifyWholeGroups(); SyncWholeGroups(); }
             if (changed || (OriginIndex.Running && EditorApplication.timeSinceStartup - lastRepaint > 0.3))
             {
                 lastRepaint = EditorApplication.timeSinceStartup;
@@ -1564,10 +1572,31 @@ namespace PackageBundlerTool
                 var paths = new List<string>();
                 if (NeedsWholeFolders(OriginIndex.DisplayName(cand)))
                 {
-                    // 一致したフォルダを丸ごと（チェックしていない方も含む）
-                    foreach (var m in AllNodes())
-                        if (m.match == n.match && !paths.Any(x => m.assetPath.StartsWith(x + "/") || m.assetPath == x))
+                    // MochiFitter: 本体のフォルダは元のパッケージに入っていたファイルだけ（あとから入れた変換プロファイルや
+                    // 作ったメッシュは入れない）。ベリルなど一緒に入るフォルダは丸ごと入れる
+                    var fams = AllNodes().Where(m => m.match == n.match).ToList();
+                    var orig = new HashSet<Guid>();
+                    foreach (var m in fams)
+                    {
+                        int ci = m.baseMatch >= 0 ? m.baseMatch : m.match;
+                        if (ci >= 0 && ci < OriginIndex.Cands.Count) foreach (var g in OriginIndex.Cands[ci].guids) orig.Add(g);
+                    }
+                    var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var m in fams.Where(x => !x.groupMain))
+                        if (!paths.Any(x => m.assetPath.StartsWith(x + "/") || m.assetPath == x) && seen.Add(m.assetPath))
                             paths.Add(m.assetPath);
+                    foreach (var m in fams.Where(x => x.groupMain))
+                    {
+                        foreach (var g in orig)
+                        {
+                            var ap = AssetDatabase.GUIDToAssetPath(g.ToString("N"));
+                            if (string.IsNullOrEmpty(ap) || !File.Exists(ap)) continue;
+                            if (!ap.StartsWith(m.assetPath + "/")) continue;
+                            if (paths.Any(x => ap.StartsWith(x + "/"))) continue;   // 丸ごと入れるフォルダの中なら不要
+                            if (seen.Add(ap)) paths.Add(ap);
+                        }
+                    }
+                    if (paths.Count == 0) paths.Add(n.assetPath);
                 }
                 else
                 {
@@ -1579,7 +1608,8 @@ namespace PackageBundlerTool
                     }
                     if (paths.Count == 0) paths.Add(n.assetPath);
                 }
-                var pick = new Pick { assetPaths = paths.ToArray(), name = PkgName(n) };
+                var pick = new Pick { assetPaths = paths.ToArray(), name = PkgName(n),
+                    origin = ZipUtil.IsRef(cand.path) ? ZipUtil.ZipOf(cand.path) : cand.path };
                 groups[n.match] = pick;
                 picks.Add(pick);
             }
@@ -1600,6 +1630,27 @@ namespace PackageBundlerTool
         }
 
         // 丸ごと入れるツールのフォルダがどれか 1 つでもオンなら、同じツールのフォルダを全部オンにする
+        /// <summary>
+        /// MochiFitter のように複数のフォルダに分かれて入るツールは、ツール本体のフォルダに合わせて 1 つにまとめる。
+        /// （ベリルのフォルダはどの版でも同じなので新しい版に一致しやすいが、名前は本体の版にそろえる）
+        /// </summary>
+        void UnifyWholeGroups()
+        {
+            var fam = AllNodes().Where(IsWholeGroup).ToList();
+            if (fam.Count == 0) return;
+            var main = fam.Where(x => x.kind == 2).OrderByDescending(x => x.guids != null ? x.guids.Length : 0).FirstOrDefault()
+                ?? fam.OrderByDescending(x => x.guids != null ? x.guids.Length : 0).First();
+            foreach (var m in fam)
+            {
+                if (m.baseMatch < 0) m.baseMatch = m.match;
+                m.groupMain = m == main;
+                if (m == main || m.match == main.match) continue;
+                m.match = main.match;
+                m.matchFrom = main.matchFrom;
+                if (!m.nameEdited) m.pkgName = main.pkgName;
+            }
+        }
+
         void SyncWholeGroups()
         {
             var nodes = AllNodes().ToList();
@@ -1675,10 +1726,26 @@ namespace PackageBundlerTool
 
     internal static class VersionUtil
     {
+        /// <summary>拡張子を除いたファイル名。zip の中の名前に変な文字があっても例外にならないよう、Path は使わない</summary>
+        static string NameOnly(string p)
+        {
+            p = p ?? "";
+            int i = Math.Max(p.LastIndexOf('/'), p.LastIndexOf('\\'));
+            var n = i >= 0 ? p.Substring(i + 1) : p;
+            int d = n.LastIndexOf('.');
+            return d > 0 ? n.Substring(0, d) : n;
+        }
+
         static string Clean(string path)
         {
-            if (ZipUtil.IsRef(path)) path = ZipUtil.EntryOf(path).Replace('\\', '/');
-            var n = Path.GetFileNameWithoutExtension(path ?? "");
+            string n;
+            if (ZipUtil.IsRef(path))
+            {
+                // zip の中のファイル名に番号がなければ（例: MochiFitter80r.zip の中の MochiFitter.unitypackage）、zip の名前を使う
+                n = NameOnly(ZipUtil.EntryOf(path));
+                if (!Regex.IsMatch(n, @"\d")) n = NameOnly(ZipUtil.ZipOf(path));
+            }
+            else n = NameOnly(path);
             return Regex.Replace(n, @"\s*\(\d+\)$", "");
         }
 
@@ -1686,7 +1753,7 @@ namespace PackageBundlerTool
         {
             var n = Clean(path).ToLowerInvariant();
             n = Regex.Replace(n, @"v?\d+", "");
-            n = Regex.Replace(n, @"[\s_\-.\[\]()（）]+", "");
+            n = Regex.Replace(n, @"[^\p{L}\p{N}]+", "");
             return n;
         }
 
@@ -1714,6 +1781,10 @@ namespace PackageBundlerTool
             var a = Version(candidate);
             var b = Version(current);
             if (a.Length > 0 && b.Length > 0) return Compare(a, b) > 0;
+            // 今のものに番号がない（プロジェクトから追加してフォルダ名で登録したなど）ときは、
+            // 番号付きの同じ名前のファイルを更新版の候補にする
+            if (a.Length > 0 && b.Length == 0) return true;
+            if (a.Length == 0 && b.Length > 0) return false;
             var ta = ZipUtil.TimeOf(candidate);
             var tb = ZipUtil.TimeOf(current);
             return ta > tb;
@@ -1724,7 +1795,7 @@ namespace PackageBundlerTool
     public class UnityPackageBundler : EditorWindow
     {
         /// <summary>ツールのバージョン（配布パッケージのファイル名・README もここから作る）</summary>
-        public const string Version = "0.0.0";
+        public const string Version = "0.0.1";
 
         const string PrefTab = "PackageBundler.Tab";
         const string PrefInteractive = "PackageBundler.InteractiveImport";
@@ -1921,6 +1992,37 @@ namespace PackageBundlerTool
             sourcesBox = new VisualElement();
             sourcesBox.AddToClassList("pop-list");
             card.Add(sourcesBox);
+
+            // 更新版を探している間の幕（操作は止めない）
+            scanOverlay = new VisualElement();
+            scanOverlay.AddToClassList("pop-scan-overlay");
+            scanOverlay.pickingMode = PickingMode.Ignore;
+            var scanBox = new VisualElement();
+            scanBox.AddToClassList("pop-scan-box");
+            scanBox.pickingMode = PickingMode.Ignore;
+            var scanTitle = l10n.Text(new Label(), "scan_overlay");
+            scanTitle.AddToClassList("pop-scan-title");
+            scanTitle.pickingMode = PickingMode.Ignore;
+            var scanTrack = new VisualElement();
+            scanTrack.AddToClassList("pop-scan-track");
+            scanTrack.pickingMode = PickingMode.Ignore;
+            scanFill = new VisualElement();
+            scanFill.AddToClassList("pop-scan-fill");
+            scanFill.pickingMode = PickingMode.Ignore;
+            scanTrack.Add(scanFill);
+            scanPercent = new Label();
+            scanPercent.AddToClassList("pop-scan-percent");
+            scanPercent.pickingMode = PickingMode.Ignore;
+            var scanNote = l10n.Text(new Label(), "scan_note");
+            scanNote.AddToClassList("pop-scan-note");
+            scanNote.pickingMode = PickingMode.Ignore;
+            scanBox.Add(scanTitle);
+            scanBox.Add(scanTrack);
+            scanBox.Add(scanPercent);
+            scanBox.Add(scanNote);
+            scanOverlay.Add(scanBox);
+            scanOverlay.style.display = DisplayStyle.None;
+            card.Add(scanOverlay);
 
             dropZone = l10n.Tip(new Label(), "tip_drop");
             dropZone.AddToClassList("pop-drop");
@@ -2763,6 +2865,7 @@ namespace PackageBundlerTool
                     {
                         MoveInto(tmp, dst);
                         prev.removed = false;
+                        if (!string.IsNullOrEmpty(picks[i].origin)) prev.origin = picks[i].origin;
                         Save();
                         continue;
                     }
@@ -2779,19 +2882,19 @@ namespace PackageBundlerTool
                         if (choice == 0)
                         {
                             near.path = dst;
-                            near.origin = "";
+                            near.origin = picks[i].origin ?? "";
                             Save();
                         }
                         else
                         {
-                            cfg.sources.Add(new BundlerSource { id = Guid.NewGuid().ToString("N"), path = dst });
+                            cfg.sources.Add(new BundlerSource { id = Guid.NewGuid().ToString("N"), path = dst, origin = picks[i].origin ?? "" });
                             Save();
                         }
                         continue;
                     }
 
                     MoveInto(tmp, dst);
-                    cfg.sources.Add(new BundlerSource { id = Guid.NewGuid().ToString("N"), path = dst });
+                    cfg.sources.Add(new BundlerSource { id = Guid.NewGuid().ToString("N"), path = dst, origin = picks[i].origin ?? "" });
                     Save();
                 }
             }
@@ -3023,6 +3126,20 @@ namespace PackageBundlerTool
         bool scanning, rescan;
         Dictionary<string, string> scanResult;
 
+        // 「更新版を探す場所」全体を探している間の進み具合（裏のスレッドから書き換える）
+        static volatile bool scanFull;
+        static volatile int scanDone, scanTotal;
+        double scanShownSince = -1;
+        VisualElement scanOverlay, scanFill;
+        Label scanPercent;
+
+        // 「更新版を探す場所」の一覧は少しの間覚えておく（一覧を変えるたびに大きなフォルダを全部見直さない）
+        static readonly object watchCacheLock = new object();
+        static string watchCacheKey;
+        static DateTime watchCacheTime;
+        static List<string> watchCache;
+        const double WatchCacheSeconds = 60;
+
         void RefreshCandidates()
         {
             if (cfg == null) return;
@@ -3047,14 +3164,16 @@ namespace PackageBundlerTool
             {
                 try
                 {
-                    var quick = FindNewer(sources, listed, null);
+                    var quick = FindNewer(sources, listed, null, false);
                     lock (scanLock) scanResult = quick;
-                    var full = FindNewer(sources, listed, watch);
+                    scanDone = 0; scanTotal = 0; scanFull = true;
+                    var full = FindNewer(sources, listed, watch, true);
                     lock (scanLock) scanResult = full;
                 }
-                catch (Exception) { }
+                catch (Exception e) { Debug.LogWarning("[Package Bundler] 更新版の確認に失敗しました: " + e.Message); }
                 finally
                 {
+                    scanFull = false;
                     lock (scanLock) scanning = false;
                 }
             });
@@ -3062,6 +3181,7 @@ namespace PackageBundlerTool
 
         void PollScan()
         {
+            UpdateScanOverlay();
             Dictionary<string, string> res;
             bool again;
             lock (scanLock)
@@ -3084,21 +3204,73 @@ namespace PackageBundlerTool
             if (sourcesBox != null && dragFrom < 0) DrawSources();
         }
 
-        static Dictionary<string, string> FindNewer(List<string[]> sources, HashSet<string> listed, string watch)
+        /// <summary>更新版を探している間、パッケージの欄に半透明の白い幕と進み具合を出す</summary>
+        void UpdateScanOverlay()
+        {
+            if (scanOverlay == null) return;
+            bool busy;
+            lock (scanLock) busy = scanning && scanFull;
+            if (busy && (cfg == null || cfg.sources.All(x => x.removed))) busy = false;
+            double now = EditorApplication.timeSinceStartup;
+            if (!busy) scanShownSince = -1;
+            else if (scanShownSince < 0) scanShownSince = now;
+            // すぐ終わるときはちらつかないように出さない
+            bool show = busy && now - scanShownSince > 0.4;
+            var want = show ? DisplayStyle.Flex : DisplayStyle.None;
+            scanOverlay.style.display = want;
+            if (!show) return;
+            scanOverlay.BringToFront();
+            int total = scanTotal, done = scanDone;
+            float f = total > 0 ? Mathf.Clamp01((float)done / total) : 0f;
+            scanFill.style.width = Length.Percent(f * 100f);
+            scanPercent.text = total > 0 ? Mathf.RoundToInt(f * 100f) + "%" : "";
+        }
+
+        static Dictionary<string, string> FindNewer(List<string[]> sources, HashSet<string> listed, string watch, bool report)
         {
             var result = new Dictionary<string, string>();
             var cache = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+
+            // 「更新版を探す場所」は先にまとめて一覧にする（フォルダごとに進み具合を出す）
+            if (!string.IsNullOrEmpty(watch) && sources.Count > 0)
+            {
+                string wkey = watch + "|" + WatchDepth;
+                List<string> wfiles = null;
+                lock (watchCacheLock)
+                    if (watchCache != null && watchCacheKey == wkey && (DateTime.UtcNow - watchCacheTime).TotalSeconds < WatchCacheSeconds)
+                        wfiles = watchCache;
+                if (wfiles == null)
+                {
+                    wfiles = new List<string>();
+                    string[] tops;
+                    try { tops = Directory.Exists(watch) ? Directory.GetDirectories(watch) : new string[0]; }
+                    catch (Exception) { tops = new string[0]; }
+                    if (report) { scanDone = 0; scanTotal = tops.Length + sources.Count; }
+                    ListPackages(watch, 0, wfiles);
+                    foreach (var t in tops)
+                    {
+                        ListPackages(t, WatchDepth - 1, wfiles);
+                        if (report) scanDone++;
+                    }
+                    lock (watchCacheLock) { watchCache = wfiles; watchCacheKey = wkey; watchCacheTime = DateTime.UtcNow; }
+                }
+                else if (report) { scanDone = 0; scanTotal = sources.Count; }
+                cache[wkey] = wfiles;
+            }
 
             foreach (var src in sources)
             {
                 string path = src[0], origin = src[1];
                 var stem = VersionUtil.Stem(path);
-                if (stem.Length < 2) continue;
+                if (stem.Length < 2) { if (report) scanDone++; continue; }
 
                 var dirs = new List<KeyValuePair<string, int>>();
                 var own = SafeDir(string.IsNullOrEmpty(origin) ? path : origin);
                 if (!string.IsNullOrEmpty(own)) dirs.Add(new KeyValuePair<string, int>(own, 0));
-                if (!string.IsNullOrEmpty(watch)) dirs.Add(new KeyValuePair<string, int>(watch, 2));
+                // 元のファイルの 2 つ上のフォルダ（例: ショップ番号/商品_v1/商品_v1/x.unitypackage → ショップ番号）
+                var up = UpDir(own, 2);
+                if (!string.IsNullOrEmpty(origin) && up != null) dirs.Add(new KeyValuePair<string, int>(up, 2));
+                if (!string.IsNullOrEmpty(watch)) dirs.Add(new KeyValuePair<string, int>(watch, WatchDepth));
 
                 string best = null;
                 foreach (var d in dirs)
@@ -3113,16 +3285,38 @@ namespace PackageBundlerTool
                     }
                     foreach (var f in files)
                     {
+                        try
+                        {
                         if (listed.Contains(Norm(f))) continue;
                         if (!string.IsNullOrEmpty(origin) && ZipUtil.IsRef(f) && SamePath(ZipUtil.ZipOf(f), origin)) continue;
                         if (VersionUtil.Stem(f) != stem) continue;
                         if (!VersionUtil.IsNewer(f, path)) continue;
                         if (best == null || VersionUtil.IsNewer(f, best)) best = f;
+                        }
+                        catch (Exception) { /* 名前が読めないファイルなどは飛ばす */ }
                     }
                 }
                 if (best != null) result[path] = Norm(best);
+                if (report) scanDone++;
             }
             return result;
+        }
+
+        /// <summary>更新版を探す場所の深さ（「このプロジェクトから追加」で元のファイルを探す深さと同じ）</summary>
+        const int WatchDepth = 4;
+
+        /// <summary>n 個上のフォルダ。ドライブの直下より上には行かない</summary>
+        static string UpDir(string dir, int n)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(dir)) return null;
+                var d = new DirectoryInfo(dir);
+                for (int i = 0; i < n && d != null; i++) d = d.Parent;
+                if (d == null || d.Parent == null) return null;   // ドライブ直下そのものは広すぎるので探さない
+                return d.FullName;
+            }
+            catch (Exception) { return null; }
         }
 
         internal static void ListPackages(string dir, int depth, List<string> result)

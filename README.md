@@ -1,6 +1,6 @@
 # Package Bundler 説明書
 
-**バージョン 0.0.0**　／　Author: OrcaFox（Tail＆Tide）
+**バージョン 0.0.1**　／　Author: OrcaFox（Tail＆Tide）
 
 こんなことができる Unity エディタ拡張です！
 
@@ -47,7 +47,7 @@
 
 1. Unity でプロジェクトを開く
 2. メニュー「Assets → Import Package → Custom Package...」を選ぶ
-3. `PackageBundler_v0.0.0.unitypackage` を選んで「Import」
+3. `PackageBundler_v0.0.1.unitypackage` を選んで「Import」
 
 > ダブルクリックで開けないときは、この方法か、ファイルを Unity の「Project」ウィンドウにドラッグ＆ドロップしてください。
 
@@ -87,7 +87,7 @@ A の方法で入れていた場合、`Assets/PackageBundler` は自動で取り
 <img src="Packages/com.orcafox-tailandtide.package-bundler/Documentation~/img/11_project_pick.png" alt="フォルダを選ぶ画面" width="420">
 
 1. まとめパッケージに入れたいフォルダにチェック（1）を入れる
-2. パッケージ名（2）を確認する。元の `.unitypackage` が見つかったものは元の名前、見つからないものはフォルダ名が入ります（書き換えもできます）
+2. パッケージ名（2）を確認する。元の `.unitypackage` が見つかったものは元の名前、見つからないもの（中身が少しでも違うものを含む）はフォルダ名が入ります（書き換えもできます）
 3. 「**登録する**」（3）を押す
 
 - 衣装やアバターなどは自動で最初からオフになっています。※ツールなどと一緒にパッケージしたい場合は手動でオンにしてください。
@@ -230,6 +230,12 @@ VCC 版が入っているプロジェクトに、.unitypackage 版（または�
 <a id="history"></a>
 
 ## 7. 更新履歴
+- **0.0.1**
+  - 更新版のお知らせが出ないことがあったのを修正（深いフォルダ、zip の中、番号のない名前）
+  - 更新版を探している間の表示を追加
+  - 「このプロジェクトから追加」で、中身が少しでも違うものには元の名前を付けないように
+  - MochiFitter は、あとから入れた変換プロファイルを入れないように
+  - ボタンの角に黒い点が出るのを修正
 - **0.0.0**　初版
 
 ---
@@ -240,7 +246,7 @@ VCC 版が入っているプロジェクトに、.unitypackage 版（または�
 **Package Bundler** makes one *bundle package* from the tools in an existing project or from the BOOTH packages you downloaded, and lets you import it into a new project with one click. Presets let you choose what to import for each avatar.
 
 - **Requirements**: Unity 2022.3.22f1 (VRChat), Windows recommended.
-- **Install** (choose one): import `PackageBundler_v0.0.0.unitypackage` via *Assets → Import Package → Custom Package...*, or add `https://orcafox-tailandtide.github.io/package-bundler/index.json` to VCC / ALCOM. Installing the VCC version removes the old `Assets/PackageBundler` folder.
+- **Install** (choose one): import `PackageBundler_v0.0.1.unitypackage` via *Assets → Import Package → Custom Package...*, or add `https://orcafox-tailandtide.github.io/package-bundler/index.json` to VCC / ALCOM. Installing the VCC version removes the old `Assets/PackageBundler` folder.
 - **Open**: *Tools → Package Bundler*. Switch the language with the toggle at the top right.
 - **Bundle tab**: drop packages (or BOOTH .zip files as they are) anywhere in the window, drag ≡ to reorder (higher entries win when files overlap), replace or remove them (*Undo* is available until you save), and press *Build bundle* / *Save changes*. *Add from this project* registers tools already in the open project (found original packages keep their names). Newer versions found next to your packages or in the update search folder are shown with a *Replace* button.
 - **Import tab**: pick or create a preset, check the packages to include (changes are saved automatically), and press *Import*. The chosen preset is remembered per project.

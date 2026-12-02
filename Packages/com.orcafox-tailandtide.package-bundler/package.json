@@ -1,7 +1,7 @@
 {
   "name": "com.orcafox-tailandtide.package-bundler",
   "displayName": "Package Bundler",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "unity": "2022.3",
   "description": "既存プロジェクトやダウンロードした BOOTH 商品から、いつものツールなどを 1 つのまとめパッケージにするエディタ拡張。Make one bundle package from an existing project or downloaded BOOTH packages.",
   "author": {

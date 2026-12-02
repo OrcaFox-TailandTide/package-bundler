@@ -168,7 +168,7 @@
     padding: 0 12px;
     border-width: 0;
     border-bottom-width: 3px;
-    border-bottom-color: #C9530F;
+    border-color: #C9530F;
     border-radius: 12px;
     background-color: #F26B1D;
     color: #FFFFFF;
@@ -188,7 +188,7 @@
 }
 .pop-btn:disabled {
     background-color: #F7C4A5;
-    border-bottom-color: #E8A57E;
+    border-color: #E8A57E;
 }
 
 /* ---- 小さいボタン ---- */
@@ -199,7 +199,7 @@
     padding: 0 10px;
     border-width: 0;
     border-bottom-width: 2px;
-    border-bottom-color: #F5B48A;
+    border-color: #F5B48A;
     border-radius: 10px;
     background-color: #FFE8D6;
     color: #C9530F;
@@ -220,7 +220,7 @@
 }
 .pop-btn-sm--sub {
     background-color: #E3F6FD;
-    border-bottom-color: #A9DDF2;
+    border-color: #A9DDF2;
     color: #2B8DB8;
 }
 .pop-btn-sm--sub:hover {
@@ -228,7 +228,7 @@
 }
 .pop-btn-sm--main {
     background-color: #F26B1D;
-    border-bottom-color: #C9530F;
+    border-color: #C9530F;
     color: #FFFFFF;
 }
 .pop-btn-sm--main:hover {
@@ -715,4 +715,110 @@
     padding: 0;
     color: #8A7A6E;
     font-size: 11px;
+}
+
+/* ---- ボタンの角の黒い点を消す ----
+   下だけ縁を付けて角を丸めると、角の曲線に標準の暗い縁色が混ざって黒い点が出る。
+   4 辺とも同じ色にして、ホバー・押下・フォーカス・押せない状態でも同じ色を指定する。 */
+.pop-root .pop-btn,
+.pop-root .pop-btn:hover,
+.pop-root .pop-btn:active,
+.pop-root .pop-btn:focus {
+    border-color: #C9530F;
+}
+.pop-root .pop-btn:disabled {
+    border-color: #E8A57E;
+}
+.pop-root .pop-btn--done:disabled {
+    border-color: #BFE6CC;
+}
+.pop-root .pop-btn-sm,
+.pop-root .pop-btn-sm:hover,
+.pop-root .pop-btn-sm:active,
+.pop-root .pop-btn-sm:focus,
+.pop-root .pop-btn-sm:disabled {
+    border-color: #F5B48A;
+}
+.pop-root .pop-btn-sm--sub,
+.pop-root .pop-btn-sm--sub:hover,
+.pop-root .pop-btn-sm--sub:active,
+.pop-root .pop-btn-sm--sub:focus,
+.pop-root .pop-btn-sm--sub:disabled {
+    border-color: #A9DDF2;
+}
+.pop-root .pop-btn-sm--main,
+.pop-root .pop-btn-sm--main:hover,
+.pop-root .pop-btn-sm--main:active,
+.pop-root .pop-btn-sm--main:focus,
+.pop-root .pop-btn-sm--main:disabled {
+    border-color: #C9530F;
+}
+.pop-root .pop-btn-sm--warn,
+.pop-root .pop-btn-sm--warn:hover,
+.pop-root .pop-btn-sm--warn:active,
+.pop-root .pop-btn-sm--warn:focus {
+    border-color: #FF8A3D;
+}
+.pop-root .pop-btn-sm--undo,
+.pop-root .pop-btn-sm--undo:hover,
+.pop-root .pop-btn-sm--undo:active,
+.pop-root .pop-btn-sm--undo:focus {
+    border-color: #2EA8D8;
+}
+
+/* ---- 更新版を探している間の幕（パッケージの欄にかける） ---- */
+.pop-root .pop-scan-overlay {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    border-radius: 14px;
+    background-color: rgba(255, 255, 255, 0.78);
+    align-items: center;
+    justify-content: flex-start;
+    padding-top: 56px;
+}
+.pop-root .pop-scan-box {
+    width: 78%;
+    max-width: 360px;
+    padding: 14px 18px 12px 18px;
+    border-radius: 14px;
+    border-width: 2px;
+    border-color: #FFD2B0;
+    background-color: #FFFFFF;
+    align-items: stretch;
+}
+.pop-root .pop-scan-title {
+    color: #C9530F;
+    font-size: 14px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    margin-bottom: 8px;
+}
+.pop-root .pop-scan-track {
+    height: 10px;
+    border-radius: 5px;
+    background-color: #FFE8D6;
+    overflow: hidden;
+}
+.pop-root .pop-scan-fill {
+    height: 100%;
+    width: 0;
+    border-radius: 5px;
+    background-color: #F26B1D;
+}
+.pop-root .pop-scan-percent {
+    margin-top: 4px;
+    color: #C9530F;
+    font-size: 11px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+}
+.pop-root .pop-scan-note {
+    margin-top: 2px;
+    color: #8A9BA4;
+    font-size: 11px;
+    -unity-text-align: middle-center;
+    white-space: normal;
 }
