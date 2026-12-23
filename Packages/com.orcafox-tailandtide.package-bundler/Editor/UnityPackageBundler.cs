@@ -2926,7 +2926,6 @@ namespace PackageBundlerTool
 
         static UpdateNotice()
         {
-            EditorApplication.quitting += () => quitting = true;
             if (!Application.isBatchMode && !SessionState.GetBool(DoneKey, false)) EditorApplication.update += Wait;
         }
 
@@ -2962,7 +2961,7 @@ namespace PackageBundlerTool
             SessionState.SetBool(DoneKey, true);
         }
 
-        static bool checking, quitting;
+        static bool checking;
 
         /// <summary>メニューからツールを開いたとき。閉じたあとや、起動時の確認がオフのときも、ここから確認できる</summary>
         public static void CheckAgain()
@@ -2971,14 +2970,6 @@ namespace PackageBundlerTool
             if (!SessionState.GetBool(DoneKey, false) || BundleJob.Running) return;
             if (Resources.FindObjectsOfTypeAll<BundleUpdateWindow>().Length > 0 || Resources.FindObjectsOfTypeAll<UpdateImportWindow>().Length > 0) return;
             Check();
-        }
-
-        /// <summary>① を × で閉じたときも、今のまとめパッケージとは比べる</summary>
-        public static async void AfterClosed()
-        {
-            if (quitting) return;
-            try { await CheckProject(); }
-            catch (Exception e) { Debug.LogWarning("[PackageBundler] " + Txt.F("upd_error", e.Message)); }
         }
 
         /// <summary>① でまとめパッケージを更新したあと。入れるものがなくても、終わったことが分かるように ② を出す</summary>
@@ -3023,12 +3014,11 @@ namespace PackageBundlerTool
         [SerializeField] List<Found> found;
         Button yes;
         VisualElement listBox, startup, bar;
-        bool answered;   // ボタンを押した、または別の画面に替わった（× で閉じたのと区別する）
         [NonSerialized] bool saving;   // 読み込み直すと裏の処理は消えるので、引き継がない
 
         public static void Open(List<Found> found)
         {
-            foreach (var old in Resources.FindObjectsOfTypeAll<BundleUpdateWindow>()) { old.answered = true; old.Close(); }
+            foreach (var old in Resources.FindObjectsOfTypeAll<BundleUpdateWindow>()) old.Close();
             var w = CreateInstance<BundleUpdateWindow>();
             w.titleContent = new GUIContent(Txt.Tr("title"));
             w.found = found;
@@ -3074,11 +3064,12 @@ namespace PackageBundlerTool
             if (saving && bar != null && BundleJob.Running) bar[0].style.width = Length.Percent(BundleJob.Value * 100);
         }
 
-        // 終わるまで閉じずに進み具合を出し、終わったら ② に切り替える
+        // 終わるまで閉じずに進み具合を出し、終わったら ② に切り替える（途中で閉じても保存は裏で続いて、終わったら ② が出る）。
+        // 押さずに × で閉じたときは、② も出さない
         async void Yes()
         {
             var picked = found.Where(x => x.on).ToList();
-            saving = answered = true;
+            saving = true;
             UpdateButton();
             bool ok = await UnityPackageBundler.UpdateBundle(picked);
             if (ok)
@@ -3088,12 +3079,9 @@ namespace PackageBundlerTool
                 if (this != null) Close();
                 return;
             }
-            saving = answered = false;
+            saving = false;
             if (this != null) UpdateButton();
         }
-
-        // 保存中に閉じても、保存は裏で続いて、終わったら ② が出る
-        void OnDestroy() { if (!answered && found != null && found.Count > 0) UpdateNotice.AfterClosed(); }
     }
 
     /// <summary>お知らせの 2 つの画面で使う部品</summary>
