@@ -514,12 +514,7 @@
     translate: 0 0;
 }
 
-/* ---- ログ・補足 ---- */
-.pop-root .pop-log {
-    white-space: normal;
-    padding: 4px 2px;
-    font-size: 12px;
-}
+/* ---- 補足 ---- */
 .pop-root .pop-note {
     font-size: 12px;
     white-space: normal;
@@ -532,38 +527,6 @@
     height: 1px;
     margin: 10px 0 6px 0;
     background-color: #FFE0C7;
-}
-
-/* ---- 一番下: 前回の結果（開閉） ---- */
-.pop-log-section {
-    flex-shrink: 0;
-    margin-top: 8px;
-    background-color: #FFFFFF;
-    border-width: 2px;
-    border-color: #FFE0C7;
-    border-radius: 12px;
-    padding: 2px 8px;
-}
-.pop-log-header {
-    height: 26px;
-    margin: 0;
-    padding: 0 4px;
-    border-width: 0;
-    background-color: rgba(0, 0, 0, 0);
-    color: #C9530F;
-    font-size: 12px;
-    -unity-font-style: bold;
-    -unity-text-align: middle-left;
-}
-.pop-log-header:hover {
-    color: #F26B1D;
-}
-.pop-root .pop-log-section .pop-log {
-    max-height: 140px;
-    overflow: hidden;
-    padding: 2px 4px 8px 4px;
-    border-top-width: 1px;
-    border-color: #FFE0C7;
 }
 
 /* ---- 追加の並び ---- */

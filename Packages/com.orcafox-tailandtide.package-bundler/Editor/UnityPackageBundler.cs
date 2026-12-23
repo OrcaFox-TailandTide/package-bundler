@@ -95,7 +95,6 @@ namespace PackageBundlerTool
             ["sec_packages"]   = new[] { "パッケージ", "Packages" },
             ["sec_settings"]   = new[] { "設定", "Settings" },
             ["sec_preset_make"]= new[] { "プリセット作成", "Create presets" },
-            ["log_title"]      = new[] { "前回の結果", "Last result" },
 
             // まとめる
             ["drop_big"]       = new[] { "ここに .unitypackage か .zip をドラッグ＆ドロップ\nクリックしてファイルを選ぶこともできます", "Drag & drop .unitypackage or .zip files here\nor click to choose a file" },
@@ -251,7 +250,6 @@ namespace PackageBundlerTool
             ["log_conflict"]   = new[] { "注意: 同じ場所に別々のファイルがあります（{0} 件）。インポート時に片方の名前が変わることがあります:", "Note: {0} path(s) hold different files. One of them may be renamed on import:" },
             ["log_more"]       = new[] { "    …ほか {0} 件", "    ...and {0} more" },
             ["log_self"]       = new[] { "・Package Bundler 本体も同梱しました", "- Package Bundler itself was included" },
-            ["log_failed"]     = new[] { "失敗しました: {0}", "Failed: {0}" },
             ["warn_self_skip"] = new[] { "ツール本体の場所がわからなかったため、同梱をスキップしました。", "Couldn't locate this tool's files, so it was not included." },
             ["warn_cfg_load"]  = new[] { "設定の読み込みに失敗しました: {0}", "Failed to load settings: {0}" },
             ["warn_cfg_save"]  = new[] { "設定の保存に失敗しました: {0}", "Failed to save settings: {0}" },
@@ -303,7 +301,6 @@ namespace PackageBundlerTool
         public string watchFolder = "";
         public bool includeSelf = true;
         public string lastBuildSignature = "";
-        public string lastBuildLog = "";
         public string bundledSelf = "";   // まとめパッケージに入れた、このツール自身の版
     }
 
@@ -3647,7 +3644,6 @@ namespace PackageBundlerTool
 
         const string PrefTab = "PackageBundler.Tab";
         const string PrefInteractive = "PackageBundler.InteractiveImport";
-        const string PrefShowLog = "PackageBundler.ShowLog";
         static string PrefPreset { get { return "PackageBundler.Preset." + Application.dataPath; } }
 
         BundlerConfig cfg;
@@ -3656,7 +3652,6 @@ namespace PackageBundlerTool
         bool interactiveImport = true;
         string selectedPresetId = ""; // "" = すべて（組み込み）
         int currentTab;
-        bool showLog;
         [NonSerialized] bool renaming;
         [NonSerialized] int dragFrom = -1, dragTo = -1;
 
@@ -3666,15 +3661,15 @@ namespace PackageBundlerTool
         VisualElement[] footers;
 
         // まとめる
-        VisualElement sourcesBox, logSection;
+        VisualElement sourcesBox;
         VisualElement selfBand;
         Label selfText;
         Button selfButton;
         ScrollView scroll;
         VisualElement saveBar, importBar;
-        Label dropZone, logLabel, badge, importCountLabel;
+        Label dropZone, badge, importCountLabel;
         VisualElement dropOverlay;
-        Button buildButton, revealButton, logHeader;
+        Button buildButton, revealButton;
 
         // プリセット
         DropdownField presetDropdown;
@@ -3700,7 +3695,6 @@ namespace PackageBundlerTool
             cfg = BundlerConfigStore.Load();
             interactiveImport = EditorPrefs.GetBool(PrefInteractive, true);
             selectedPresetId = EditorPrefs.GetString(PrefPreset, "");
-            showLog = EditorPrefs.GetBool(PrefShowLog, false);
             EditorApplication.update += PollScan;
         }
 
@@ -3816,7 +3810,6 @@ namespace PackageBundlerTool
             foreach (var f in footers) root.Add(f);
 
             // 一番下: 前回の結果（開閉できる）
-            root.Add(BuildLogSection());
 
             // ウィンドウのどこにドロップしても追加できる。ドラッグ中は全体を半透明で覆う
             dropOverlay = new VisualElement();
@@ -3844,7 +3837,6 @@ namespace PackageBundlerTool
                 footers[j].style.display = j == i ? DisplayStyle.Flex : DisplayStyle.None;
                 tabButtons[j].EnableInClassList("pop-tab--active", j == i);
             }
-            if (logSection != null) DrawLog();
         }
 
         // ---- まとめる
@@ -3925,33 +3917,6 @@ namespace PackageBundlerTool
 
             AddSettingsCard(page);
             return page;
-        }
-
-        VisualElement BuildLogSection()
-        {
-            logSection = new VisualElement();
-            logSection.AddToClassList("pop-log-section");
-            logHeader = new Button(() =>
-            {
-                showLog = !showLog;
-                EditorPrefs.SetBool(PrefShowLog, showLog);
-                DrawLog();
-            });
-            logHeader.AddToClassList("pop-log-header");
-            logSection.Add(logHeader);
-            logLabel = new Label();
-            logLabel.AddToClassList("pop-log");
-            logSection.Add(logLabel);
-            return logSection;
-        }
-
-        void DrawLog()
-        {
-            bool has = !string.IsNullOrEmpty(cfg.lastBuildLog);
-            logSection.style.display = currentTab == 0 && has ? DisplayStyle.Flex : DisplayStyle.None;
-            logHeader.text = (showLog ? "－  " : "＋  ") + Txt.Tr("log_title");
-            logLabel.text = cfg.lastBuildLog ?? "";
-            logLabel.style.display = showLog ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
         VisualElement BuildFooterBundle()
@@ -4247,7 +4212,6 @@ namespace PackageBundlerTool
             DrawSources();
             DrawStatus();
             DrawPresets();
-            DrawLog();
 
             outputPathLabel.text = string.IsNullOrEmpty(cfg.outputPath) ? Txt.Tr("not_set") : Disp(cfg.outputPath);
             outputPathLabel.tooltip = Disp(cfg.outputPath);
@@ -4994,17 +4958,16 @@ namespace PackageBundlerTool
             var removed = new HashSet<string>(cfg.sources.Where(x => x.removed).Select(x => x.id));
             var log = await BuildTo(cfg, srcs, outPath, "job_save");
             if (log == null) return false;
-            Record(log, signature, outPath, removed, null);
+            Record(signature, outPath, removed, null);
             if (this != null) ShowBadge();
             return true;
         }
 
         /// <summary>保存できたことを記録する。保存している間に変わったところは残す</summary>
-        static void Record(string log, string signature, string outPath, HashSet<string> removed, Action<BundlerConfig> change)
+        static void Record(string signature, string outPath, HashSet<string> removed, Action<BundlerConfig> change)
         {
             var cfg = BundlerConfigStore.Load();
             if (change != null) change(cfg);
-            cfg.lastBuildLog = log;
             if (SamePath(cfg.outputPath, outPath)) cfg.lastBuildSignature = signature;
             cfg.bundledSelf = InstalledAsPackage ? "" : Version;
             var gone = new HashSet<string>(cfg.sources.Where(x => x.removed && removed.Contains(x.id)).Select(x => x.id));
@@ -5050,9 +5013,6 @@ namespace PackageBundlerTool
             }
             catch (Exception e)
             {
-                var now = BundlerConfigStore.Load();
-                now.lastBuildLog = Txt.F("log_failed", e.Message);
-                BundlerConfigStore.Save(now);
                 Debug.LogException(e);
                 EditorUtility.DisplayDialog(Txt.Tr("dlg_title"), Txt.F("dlg_build_fail", e.Message), Txt.Tr("dlg_ok"));
                 ReloadAll();
@@ -5279,7 +5239,7 @@ namespace PackageBundlerTool
                 }
             };
             replace(cfg);
-            Record(log, Signature(cfg), outPath, removed, replace);
+            Record(Signature(cfg), outPath, removed, replace);
             return true;
         }
 
