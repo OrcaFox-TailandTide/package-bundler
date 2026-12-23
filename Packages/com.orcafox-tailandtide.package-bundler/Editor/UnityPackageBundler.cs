@@ -3106,6 +3106,7 @@ namespace PackageBundlerTool
 
         // まとめる
         VisualElement sourcesBox, logSection;
+        ScrollView scroll;
         VisualElement saveBar, importBar;
         Label dropZone, logLabel, badge, importCountLabel;
         VisualElement dropOverlay;
@@ -3227,7 +3228,7 @@ namespace PackageBundlerTool
             }
             root.Add(bar);
 
-            var scroll = new ScrollView(ScrollViewMode.Vertical);
+            scroll = new ScrollView(ScrollViewMode.Vertical);
             scroll.AddToClassList("pop-scroll");
             root.Add(scroll);
 
@@ -3281,6 +3282,30 @@ namespace PackageBundlerTool
             titleRow.Add(title);
             card.Add(titleRow);
 
+            // 追加する場所は一覧の上（一覧が長くてもスクロールしなくて済む）
+            dropZone = l10n.Tip(new Label(), "tip_drop");
+            dropZone.AddToClassList("pop-drop");
+            dropZone.RegisterCallback<ClickEvent>(e =>
+            {
+                var p = PickPackage(null);
+                if (p != null) AddFile(p);
+            });
+            card.Add(dropZone);
+
+            // 今のプロジェクトに入っているツールなどをパッケージにして登録する
+            // リンクと注釈をまとめて 1 つのボタンにする（注釈のところを押しても開く）
+            var fromProjectRow = l10n.Tip(new Button(() => ProjectPickWindow.Show(cfg.watchFolder, OriginCandidates(), AddFromProject)), "tip_from_project");
+            fromProjectRow.AddToClassList("pop-note-row");
+            var fromProject = l10n.Text(new Label(), "btn_from_project");
+            fromProject.AddToClassList("pop-note-link");
+            fromProject.pickingMode = PickingMode.Ignore;
+            var fromProjectNote = l10n.Text(new Label(), "note_from_project");
+            fromProjectNote.AddToClassList("pop-note");
+            fromProjectNote.pickingMode = PickingMode.Ignore;
+            fromProjectRow.Add(fromProject);
+            fromProjectRow.Add(fromProjectNote);
+            card.Add(fromProjectRow);
+
             sourcesBox = new VisualElement();
             sourcesBox.AddToClassList("pop-list");
             card.Add(sourcesBox);
@@ -3315,29 +3340,6 @@ namespace PackageBundlerTool
             scanOverlay.Add(scanBox);
             scanOverlay.style.display = DisplayStyle.None;
             card.Add(scanOverlay);
-
-            dropZone = l10n.Tip(new Label(), "tip_drop");
-            dropZone.AddToClassList("pop-drop");
-            dropZone.RegisterCallback<ClickEvent>(e =>
-            {
-                var p = PickPackage(null);
-                if (p != null) AddFile(p);
-            });
-            card.Add(dropZone);
-
-            // 今のプロジェクトに入っているツールなどをパッケージにして登録する
-            // リンクと注釈をまとめて 1 つのボタンにする（注釈のところを押しても開く）
-            var fromProjectRow = l10n.Tip(new Button(() => ProjectPickWindow.Show(cfg.watchFolder, OriginCandidates(), AddFromProject)), "tip_from_project");
-            fromProjectRow.AddToClassList("pop-note-row");
-            var fromProject = l10n.Text(new Label(), "btn_from_project");
-            fromProject.AddToClassList("pop-note-link");
-            fromProject.pickingMode = PickingMode.Ignore;
-            var fromProjectNote = l10n.Text(new Label(), "note_from_project");
-            fromProjectNote.AddToClassList("pop-note");
-            fromProjectNote.pickingMode = PickingMode.Ignore;
-            fromProjectRow.Add(fromProject);
-            fromProjectRow.Add(fromProjectNote);
-            card.Add(fromProjectRow);
 
             selfToggle = ToggleRow(card, "toggle_self", cfg.includeSelf, v => { cfg.includeSelf = v; Save(); RefreshAll(); });
             selfToggle.parent.AddToClassList("pop-option-row");
@@ -4080,7 +4082,7 @@ namespace PackageBundlerTool
                 if (files.Length == 0) return;
                 DragAndDrop.AcceptDrag();
                 if (currentTab != 0) SelectTab(0);
-                foreach (var f in files) AddFile(f);
+                foreach (var f in files.Reverse()) AddFile(f);   // 一番上に足していくので、逆から入れると元の順に並ぶ
             });
         }
 
@@ -4109,7 +4111,7 @@ namespace PackageBundlerTool
 
         void AddExtracted(List<string> refs, string zip)
         {
-            foreach (var r in refs)
+            foreach (var r in Enumerable.Reverse(refs))
             {
                 string real;
                 if (!TryExtract(r, out real)) continue;
@@ -4213,6 +4215,7 @@ namespace PackageBundlerTool
             if (picks == null || picks.Count == 0) return;
             var dir = Path.Combine(ZipUtil.ExtractRoot, "_Project");
             var skipped = new List<string>();
+            int added = 0;   // 新しく追加したものは、選んだ順のまま一番上に入れる
             try
             {
                 Directory.CreateDirectory(dir);
@@ -4286,14 +4289,14 @@ namespace PackageBundlerTool
                         }
                         else
                         {
-                            cfg.sources.Add(new BundlerSource { id = Guid.NewGuid().ToString("N"), path = dst, origin = picks[i].origin ?? "" });
+                            cfg.sources.Insert(added++, new BundlerSource { id = Guid.NewGuid().ToString("N"), path = dst, origin = picks[i].origin ?? "" });
                             Save();
                         }
                         continue;
                     }
 
                     MoveInto(tmp, dst);
-                    cfg.sources.Add(new BundlerSource { id = Guid.NewGuid().ToString("N"), path = dst, origin = picks[i].origin ?? "" });
+                    cfg.sources.Insert(added++, new BundlerSource { id = Guid.NewGuid().ToString("N"), path = dst, origin = picks[i].origin ?? "" });
                     Save();
                 }
             }
@@ -4309,6 +4312,7 @@ namespace PackageBundlerTool
             CleanupExtracted();
             RefreshAll();
             if (currentTab != 0) SelectTab(0);
+            if (added > 0) ScrollToTop();
             if (skipped.Count > 0)
                 EditorUtility.DisplayDialog(Txt.Tr("dlg_title"), Txt.F("proj_skipped", string.Join("\n", skipped)), Txt.Tr("dlg_ok"));
         }
@@ -4328,9 +4332,12 @@ namespace PackageBundlerTool
                 // ×で外したものを入れ直したときも、新しく追加したのと同じに扱う
                 already.removed = false;
                 already.fresh = true;
+                cfg.sources.Remove(already);
+                cfg.sources.Insert(0, already);
                 notInstalled.Remove(already.path);
                 Save();
                 RefreshAll();
+                ScrollToTop();
                 return;
             }
             if (SamePath(path, cfg.outputPath))
@@ -4339,6 +4346,7 @@ namespace PackageBundlerTool
                 return;
             }
 
+            bool isNew = false;
             var stem = VersionUtil.Stem(path);
             var same = stem.Length >= 2 ? cfg.sources.FirstOrDefault(s => !s.removed && VersionUtil.Stem(s.path) == stem) : null;
             if (same != null && EditorUtility.DisplayDialog(Txt.Tr("dlg_title"),
@@ -4351,12 +4359,16 @@ namespace PackageBundlerTool
             }
             else
             {
-                cfg.sources.Add(new BundlerSource { id = Guid.NewGuid().ToString("N"), path = path, origin = origin, fresh = true });
+                cfg.sources.Insert(0, new BundlerSource { id = Guid.NewGuid().ToString("N"), path = path, origin = origin, fresh = true });
+                isNew = true;
             }
             Save();
             CleanupExtracted();
             RefreshAll();
+            if (isNew) ScrollToTop();   // 差し替えたときは、見ていた場所のまま
         }
+
+        void ScrollToTop() { if (scroll != null) scroll.scrollOffset = Vector2.zero; }
 
         async System.Threading.Tasks.Task<bool> DoBuild()
         {
