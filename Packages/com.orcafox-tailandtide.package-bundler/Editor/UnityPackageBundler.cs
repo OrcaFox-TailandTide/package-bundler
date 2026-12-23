@@ -136,12 +136,10 @@ namespace PackageBundlerTool
             ["btn_reveal"]     = new[] { "保存先フォルダを開く", "Open output folder" },
 
             // 更新版のお知らせ（① まとめパッケージに入れる ② プロジェクトに入れる）
-            ["bup_title"]      = new[] { "まとめパッケージの更新", "Update the bundle" },
             ["bup_msg"]        = new[] { "まとめパッケージの中身を更新しますか？", "Update the packages in your bundle?" },
             ["bup_sec"]        = new[] { "見つかった更新版", "Newer versions found" },
             ["bup_from"]       = new[] { "今の版: {0}", "Current: {0}" },
             ["bup_yes"]        = new[] { "はい（{0} 個を更新）", "Yes (update {0})" },
-            ["btn_updates"]    = new[] { "プロジェクトの更新", "Update this project" },
             ["upd_msg"]        = new[] { "まとめパッケージの方が、このプロジェクトに入っている版より新しくなっています。インポートしますか？", "Your bundle has newer versions than this project. Import them?" },
             ["upd_preset"]     = new[] { "プリセット: {0}", "Preset: {0}" },
             ["upd_sec"]        = new[] { "更新版があるもの", "Updates" },
@@ -2684,7 +2682,7 @@ namespace PackageBundlerTool
         {
             foreach (var old in Resources.FindObjectsOfTypeAll<BundleUpdateWindow>()) old.Close();
             var w = CreateInstance<BundleUpdateWindow>();
-            w.titleContent = new GUIContent(Txt.Tr("bup_title"));
+            w.titleContent = new GUIContent(Txt.Tr("title"));
             w.found = found;
             w.minSize = new Vector2(420, 420);
             w.ShowUtility();
@@ -2696,7 +2694,7 @@ namespace PackageBundlerTool
         {
             if (found == null || found.Count == 0) { EditorApplication.delayCall += () => { if (this != null) Close(); }; return; }
             var root = rootVisualElement;
-            NoticeUi.Setup(root, "bup_title", "bup_msg");
+            NoticeUi.Setup(root, "bup_msg");
             var list = NoticeUi.Scroll(root);
             var card = NoticeUi.Card(list, "bup_sec");
             foreach (var x in found)
@@ -2730,13 +2728,14 @@ namespace PackageBundlerTool
     /// <summary>お知らせの 2 つの画面で使う部品</summary>
     internal static class NoticeUi
     {
-        public static void Setup(VisualElement root, string titleKey, string msgKey)
+        public static void Setup(VisualElement root, string msgKey)
         {
             var style = UnityPackageBundler.SharedStyle();
             if (style != null) root.styleSheets.Add(style);
             root.AddToClassList("pop-root");
             JaFont.Apply(root);
-            var title = new Label(Txt.Tr(titleKey));
+            // 起動時に急に出るので、どのツールのお知らせか分かるようにツール名を見出しにする
+            var title = new Label(Txt.Tr("title"));
             title.AddToClassList("pop-title");
             root.Add(title);
             Note(root, Txt.Tr(msgKey)).AddToClassList("pop-upd-msg");
@@ -2860,7 +2859,7 @@ namespace PackageBundlerTool
         {
             foreach (var old in Resources.FindObjectsOfTypeAll<UpdateImportWindow>()) old.Close();
             var w = CreateInstance<UpdateImportWindow>();
-            w.titleContent = new GUIContent(Txt.Tr("btn_updates"));
+            w.titleContent = new GUIContent(Txt.Tr("title"));
             w.sources = presetSources;
             w.presetName = presetName;
             w.watch = watch;
@@ -2878,7 +2877,7 @@ namespace PackageBundlerTool
             // スクリプトの再コンパイルで中身が消えたら閉じる（開き直せば確認し直せる）
             if (sources == null) { EditorApplication.delayCall += () => { if (this != null) Close(); }; return; }
             var root = rootVisualElement;
-            NoticeUi.Setup(root, "btn_updates", "upd_msg");
+            NoticeUi.Setup(root, "upd_msg");
             message = root.Q<Label>(null, "pop-upd-msg");
             var preset = new Label(Txt.F("upd_preset", presetName));
             preset.AddToClassList("pop-count");
