@@ -822,3 +822,43 @@
     -unity-text-align: middle-center;
     white-space: normal;
 }
+
+/* ---- 水色のメインボタン（更新版だけインポート） ---- */
+.pop-root .pop-btn--sub {
+    background-color: #4FC3F7;
+    color: #1E3A4C;
+}
+.pop-root .pop-btn--sub:hover {
+    background-color: #6CCEF8;
+}
+.pop-root .pop-btn--sub:active {
+    background-color: #3BB5EC;
+}
+.pop-root .pop-btn--sub,
+.pop-root .pop-btn--sub:hover,
+.pop-root .pop-btn--sub:active,
+.pop-root .pop-btn--sub:focus {
+    border-color: #2B9ED1;
+}
+.pop-root .pop-btn--sub:disabled {
+    background-color: #CDEBF8;
+    border-color: #A9D5E8;
+}
+.pop-root .pop-note--center {
+    margin: 0;
+    -unity-text-align: middle-center;
+}
+
+/* ---- 「更新版だけインポート」の画面 ---- */
+.pop-root .pop-upd-text {
+    white-space: normal;
+    font-size: 12px;
+    color: #6E5E54;
+}
+.pop-upd-busy {
+    flex-shrink: 0;
+    margin-bottom: 10px;
+    padding: 12px 16px;
+    border-radius: 14px;
+    background-color: #FFE8D6;
+}

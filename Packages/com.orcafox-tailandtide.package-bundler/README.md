@@ -1,11 +1,12 @@
 # Package Bundler 説明書
 
-**バージョン 0.0.1**　／　Author: OrcaFox（Tail＆Tide）
+**バージョン 0.0.2**　／　Author: OrcaFox（Tail＆Tide）
 
 こんなことができる Unity エディタ拡張です！
 
 - 既存プロジェクトやダウンロードした BOOTH 商品から、毎回使うツールなどを 1 つの「まとめパッケージ」にする
 - まとめパッケージを新規プロジェクトにボタン 1 つで追加
+- 使っているプロジェクトに、更新版だけを選んで入れる
 - アバターごとに「入れる・入れない」を 1 つずつ選べるプリセット機能
 
 ---
@@ -19,6 +20,7 @@
 <span class="tree">├ <a href="#usage-project">既存プロジェクトからまとめパッケージを作成</a></span><br>
 <span class="tree">├ <a href="#usage-booth">ダウンロードした BOOTH 商品からまとめパッケージを作成</a></span><br>
 <span class="tree">├ <a href="#usage-bundle">パッケージの一覧と設定</a></span><br>
+<span class="tree">├ <a href="#usage-updates">更新版だけインポート</a></span><br>
 <span class="tree">├ <a href="#usage-import">インポート</a></span><br>
 <span class="tree">└ <a href="#usage-preset">プリセット作成</a></span><br>
 <a href="#trouble">4. 困ったとき</a><br>
@@ -47,7 +49,7 @@
 
 1. Unity でプロジェクトを開く
 2. メニュー「Assets → Import Package → Custom Package...」を選ぶ
-3. `PackageBundler_v0.0.1.unitypackage` を選んで「Import」
+3. `PackageBundler_v0.0.2.unitypackage` を選んで「Import」
 
 > ダブルクリックで開けないときは、この方法か、ファイルを Unity の「Project」ウィンドウにドラッグ＆ドロップしてください。
 
@@ -143,6 +145,23 @@ A の方法で入れていた場合、`Assets/PackageBundler` は自動で取り
 - ファイルが見つからないときは「参照先を変更」が出ます。格納先を変えた場合は、ここで指定し直してください。
 - 右上のボタンで日本語／英語を切り替えられます。
 
+<a id="usage-updates"></a>
+
+### 更新版だけインポート
+使っているプロジェクトに入っている版より、まとめパッケージの方が新しいものだけを選んで入れます。
+
+1. 「まとめる」タブで更新版に差し替えて、「**変更を保存**」を押す
+2. 更新したいプロジェクトで「**更新版だけインポート**」を押す
+3. 更新版があるものが、全部チェックの付いた状態で出る。いらないもののチェックを外す
+4. 「**インポート**」を押す
+
+- 「インポート」タブで選んでいるプリセットでオフのものは出ません。
+- 入っている版は、ファイルの中身を、前に一覧に入っていた版や「更新版を探す場所」にある版と比べて判断します。
+- 中身は違うのに入っている版が分からなかったものは、「どちらが新しいか分からないもの」にチェックなしで出ます。
+- 自分で書き換えたファイルも、更新版の中身で上書きされます。残したいファイルがあるときは、「インポート前に中身の確認画面を出す」をオンにして、そのファイルのチェックを外してください。
+- 新しい版でなくなったファイルは、プロジェクトに残ります（Unity の通常のインポートと同じです）。
+- VCC で入れたものは対象外です。VCC で更新してください。
+
 <a id="usage-import"></a>
 
 ### インポート
@@ -230,6 +249,10 @@ VCC 版が入っているプロジェクトに、.unitypackage 版（または�
 <a id="history"></a>
 
 ## 7. 更新履歴
+- **0.0.2**
+  - 「更新版だけインポート」を追加
+  - シーンを開いたり再生したりしたあとに、文字が化けることがあったのを修正
+  - zip の中のファイル名に番号がないとき、zip の名前の番号で新しさを比べるように
 - **0.0.1**
   - 更新版のお知らせが出ないことがあったのを修正（深いフォルダ、zip の中、番号のない名前）
   - 更新版を探している間の表示を追加
@@ -246,9 +269,10 @@ VCC 版が入っているプロジェクトに、.unitypackage 版（または�
 **Package Bundler** makes one *bundle package* from the tools in an existing project or from the BOOTH packages you downloaded, and lets you import it into a new project with one click. Presets let you choose what to import for each avatar.
 
 - **Requirements**: Unity 2022.3.22f1 (VRChat), Windows recommended.
-- **Install** (choose one): import `PackageBundler_v0.0.1.unitypackage` via *Assets → Import Package → Custom Package...*, or add `https://orcafox-tailandtide.github.io/package-bundler/index.json` to VCC / ALCOM. Installing the VCC version removes the old `Assets/PackageBundler` folder.
+- **Install** (choose one): import `PackageBundler_v0.0.2.unitypackage` via *Assets → Import Package → Custom Package...*, or add `https://orcafox-tailandtide.github.io/package-bundler/index.json` to VCC / ALCOM. Installing the VCC version removes the old `Assets/PackageBundler` folder.
 - **Open**: *Tools → Package Bundler*. Switch the language with the toggle at the top right.
 - **Bundle tab**: drop packages (or BOOTH .zip files as they are) anywhere in the window, drag ≡ to reorder (higher entries win when files overlap), replace or remove them (*Undo* is available until you save), and press *Build bundle* / *Save changes*. *Add from this project* registers tools already in the open project (found original packages keep their names). Newer versions found next to your packages or in the update search folder are shown with a *Replace* button.
+- **Import updates only** (Bundle tab): after saving changes, lists only the packages that are newer in the bundle than in the open project, all checked. Packages turned off in the selected preset are not listed. Packages whose installed version can't be determined are listed separately, unchecked.
 - **Import tab**: pick or create a preset, check the packages to include (changes are saved automatically), and press *Import*. The chosen preset is remembered per project.
 - **Uninstall**: delete `Assets/PackageBundler`, or remove the package in VCC.
 - **Terms**: redistribution is prohibited. Commercial use is prohibited.

@@ -15,6 +15,8 @@ using System.Text;
 using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEngine;
+using AtlasPopulationMode = UnityEngine.TextCore.Text.AtlasPopulationMode;   // TextElement の名前がぶつかるので、必要な型だけ使う
+using FontAsset = UnityEngine.TextCore.Text.FontAsset;
 using UnityEngine.UIElements;
 
 namespace PackageBundlerTool
@@ -108,6 +110,27 @@ namespace PackageBundlerTool
             ["badge_done"]     = new[] { "できた！", "Done!" },
             ["st_no_output"]   = new[] { "設定タブで保存先を決めてください", "Set the output path in Settings" },
             ["btn_reveal"]     = new[] { "保存先フォルダを開く", "Open output folder" },
+
+            // 更新版だけインポート
+            ["btn_updates"]    = new[] { "更新版だけインポート", "Import updates only" },
+            ["tip_updates"]    = new[] { "このプロジェクトに入っている版より、まとめパッケージの方が新しいものだけを選んで入れます", "Choose from packages that are newer in the bundle than in this project" },
+            ["note_updates_save"] = new[] { "※更新版だけインポートは「変更を保存」のあとに使えます", "*Save changes to use \"Import updates only\"" },
+            ["upd_msg"]        = new[] { "このプロジェクトに入っている版より、まとめパッケージの方が新しいものを入れます。", "Import packages that are newer in the bundle than in this project." },
+            ["upd_preset"]     = new[] { "プリセット: {0}", "Preset: {0}" },
+            ["upd_sec"]        = new[] { "更新版があるもの", "Updates" },
+            ["upd_from"]       = new[] { "入っている版: {0}", "Installed: {0}" },
+            ["upd_modified"]   = new[] { "元の版から変わっているファイル {0} 個も上書きします", "Also overwrites {0} file(s) changed from the original" },
+            ["upd_none"]       = new[] { "更新版はありません。", "No updates found." },
+            ["upd_unknown_sec"] = new[] { "どちらが新しいか分からないもの", "Can't tell which is newer" },
+            ["upd_unknown_msg"] = new[] { "まとめパッケージと中身が違いますが、入っている版が分かりませんでした。入れたいものだけチェックしてください。", "The contents differ from the bundle, but the installed version is unknown. Check only the ones you want to import." },
+            ["upd_failed"]     = new[] { "読み込めなかったので確認していません:\n{0}", "Could not be read, so not checked:\n{0}" },
+            ["upd_error"]      = new[] { "確認に失敗しました。\n{0}", "The check failed.\n{0}" },
+            ["upd_btn"]        = new[] { "インポート（{0} 個）", "Import ({0})" },
+            ["upd_btn_wait"]   = new[] { "確認しています…", "Checking…" },
+            ["upd_ph_read"]    = new[] { "まとめパッケージの中身を読んでいます…", "Reading the bundle…" },
+            ["upd_ph_project"] = new[] { "プロジェクトの中身と比べています…", "Comparing with this project…" },
+            ["upd_ph_find"]    = new[] { "ほかの版を探しています…", "Looking for other versions…" },
+            ["upd_ph_versions"] = new[] { "ほかの版と比べています…", "Comparing with other versions…" },
 
             // プリセット
             ["lbl_preset"]     = new[] { "プリセット", "Preset" },
@@ -570,13 +593,17 @@ namespace PackageBundlerTool
         }
 
         /// <summary>sources を順に合成して outputPath に書き出す。後ろのものほど優先。結果ログを返す。</summary>
-        public static string Build(IList<string> sources, string outputPath, IList<ExtraAsset> extras, Action<string, float> progress)
+        /// <param name="only">指定すると、この番号の sources に入っているものだけを書き出す。中身はほかの sources も含めた優先順で決め、
+        /// 選んでいない方が優先されるファイルは、プロジェクトにもうあるなら（exists）書き出さない（古い中身で上書きしないため）</param>
+        public static string Build(IList<string> sources, string outputPath, IList<ExtraAsset> extras, Action<string, float> progress,
+            HashSet<int> only = null, Func<string, bool> exists = null)
         {
             int n = sources.Count;
             var winner = new Dictionary<string, int>();
             var pathOf = new Dictionary<string, string>();
             var hasAsset = new HashSet<string>();
             var overrides = new Dictionary<(int, int), int>();
+            var wanted = new HashSet<string>();
 
             // 1 周目: どのパッケージのどのアセットを採用するか決める
             for (int i = 0; i < n; i++)
@@ -592,6 +619,7 @@ namespace PackageBundlerTool
                         if (!IsFile(tr.Type) || !SplitEntry(tr.Name, out guid, out file)) continue;
                         if (seen.Add(guid))
                         {
+                            if (only != null && only.Contains(i)) wanted.Add(guid);
                             int prev;
                             if (winner.TryGetValue(guid, out prev) && prev != i)
                             {
@@ -606,6 +634,13 @@ namespace PackageBundlerTool
                         else if (file == "pathname") pathOf[guid] = FirstLine(Encoding.UTF8.GetString(tr.ReadData()));
                     }
                 }
+            }
+
+            if (only != null)
+            {
+                foreach (var g in winner.Keys.ToList())
+                    if (!wanted.Contains(g) || (!only.Contains(winner[g]) && exists(g))) winner.Remove(g);
+                foreach (var k in overrides.Keys.Where(k => !only.Contains(k.Item1) || !only.Contains(k.Item2)).ToList()) overrides.Remove(k);
             }
 
             if (extras != null)
@@ -683,7 +718,7 @@ namespace PackageBundlerTool
             // ログ
             var sb = new StringBuilder();
             long size = new FileInfo(outputPath).Length;
-            sb.AppendLine(Txt.F("log_done", DateTime.Now.ToString("yyyy/MM/dd HH:mm"), n, winner.Count, size / 1048576f));
+            sb.AppendLine(Txt.F("log_done", DateTime.Now.ToString("yyyy/MM/dd HH:mm"), only != null ? only.Count : n, winner.Count, size / 1048576f));
             foreach (var kv in overrides.OrderBy(k => k.Key.Item2).ThenBy(k => k.Key.Item1))
             {
                 sb.AppendLine(Txt.F("log_override",
@@ -803,6 +838,13 @@ namespace PackageBundlerTool
         {
             foreach (var c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
             return name;
+        }
+
+        /// <summary>「このプロジェクトから追加」で書き出したものか</summary>
+        public static bool IsProjectExport(string path)
+        {
+            try { return !IsRef(path) && Path.GetFullPath(path).StartsWith(Path.GetFullPath(Path.Combine(ExtractRoot, "_Project")) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase); }
+            catch (Exception) { return false; }
         }
 
         public static bool IsExtracted(string path)
@@ -1515,7 +1557,11 @@ namespace PackageBundlerTool
         {
             if (OriginIndex.Total == 0) return Txt.Tr("proj_eta_list");
             double r = OriginIndex.Remaining();
-            if (r < 0) return Txt.Tr("proj_eta_calc");
+            return r < 0 ? Txt.Tr("proj_eta_calc") : EtaText(r);
+        }
+
+        internal static string EtaText(double r)
+        {
             if (r < 5) return Txt.Tr("proj_eta_soon");
             var t = TimeSpan.FromSeconds(r);
             string time = PopL10n.Current == PopLang.En
@@ -1745,7 +1791,13 @@ namespace PackageBundlerTool
                 n = NameOnly(ZipUtil.EntryOf(path));
                 if (!Regex.IsMatch(n, @"\d")) n = NameOnly(ZipUtil.ZipOf(path));
             }
-            else n = NameOnly(path);
+            else
+            {
+                n = NameOnly(path);
+                // zip から取り出したものは、zip の名前のフォルダに入っている。番号がなければその名前を使う
+                if (!Regex.IsMatch(n, @"\d") && ZipUtil.IsExtracted(path) && !ZipUtil.IsProjectExport(path))
+                    n = Path.GetFileName(Path.GetDirectoryName(path)) ?? n;
+            }
             return Regex.Replace(n, @"\s*\(\d+\)$", "");
         }
 
@@ -1776,6 +1828,11 @@ namespace PackageBundlerTool
             return 0;
         }
 
+        public static bool HasNumber(string path) { return Version(path).Length > 0; }
+
+        /// <summary>表示用の名前（番号がないときは zip の名前）</summary>
+        public static string Label(string path) { return Clean(path); }
+
         public static bool IsNewer(string candidate, string current)
         {
             var a = Version(candidate);
@@ -1791,11 +1848,845 @@ namespace PackageBundlerTool
         }
     }
 
+    // ================================================================== 日本語フォント
+    /// <summary>
+    /// Unity 標準フォントには漢字がなく、一部が中国語フォントで代替表示されてしまうため、Windows の日本語フォントを使う。
+    ///
+    /// Font をそのまま渡すと、Unity が 1024x1024 の文字画像（1 枚に 80 文字ほど）を自動で作る。入りきらない文字は 2 枚目以降に
+    /// 入るが、Unity が消えないように守るのは 1 枚目だけなので、シーンを開いたり再生したりすると 2 枚目以降が消えて文字が化ける。
+    /// そこで大きな文字画像を 1 枚自分で作り、増えた分も含めて全部守る。壊れていたら作り直す。
+    /// </summary>
+    [InitializeOnLoad]
+    internal static class JaFont
+    {
+        // 上から順に試す
+        static readonly string[] Files =
+        {
+            "meiryo.ttc", "yugothm.ttc", "yugothr.ttc", "biz-udgothicr.ttc", "msgothic.ttc",
+        };
+        const string Probe = "日本語版漢字表示プリセットかなカナAa1";
+
+        static Font font;
+        static FontAsset asset;
+        static readonly List<VisualElement> roots = new List<VisualElement>();
+
+        static JaFont()
+        {
+            EditorApplication.playModeStateChanged += _ => EditorApplication.delayCall += Check;
+            UnityEditor.SceneManagement.EditorSceneManager.sceneOpened += (s, m) => EditorApplication.delayCall += Check;
+            UnityEditor.SceneManagement.EditorSceneManager.newSceneCreated += (s, a, b) => EditorApplication.delayCall += Check;
+            AssemblyReloadEvents.beforeAssemblyReload += Release;   // 残すと再コンパイルのたびに溜まっていく
+        }
+
+        public static void Apply(VisualElement root)
+        {
+            roots.RemoveAll(r => r == null || r.panel == null);
+            if (!roots.Contains(root)) roots.Add(root);
+            if (!Healthy()) Rebuild();
+            Set(root);
+        }
+
+        /// <summary>文字画像が消えていないか確かめて、消えていたら作り直す</summary>
+        public static void Check()
+        {
+            roots.RemoveAll(r => r == null || r.panel == null);
+            if (roots.Count == 0) return;
+            if (Healthy()) { Protect(); return; }
+            Rebuild();
+            foreach (var r in roots) Set(r);
+        }
+
+        static void Set(VisualElement root)
+        {
+            // 使えるフォントがなければ Unity 標準フォントのまま（文字が消えないように）
+            if (asset != null) root.style.unityFontDefinition = FontDefinition.FromSDFFont(asset);
+            else root.style.unityFontDefinition = StyleKeyword.Null;
+        }
+
+        static bool Healthy()
+        {
+            if (font == null || asset == null || asset.material == null) return false;
+            var tex = asset.atlasTextures;
+            return tex != null && tex.Length > 0 && tex[0] != null && !Broken(tex);
+        }
+
+        static bool Broken(Texture2D[] tex)
+        {
+            // 使っている枚数は atlasTextureCount。配列の余りは最初から空なので見ない
+            for (int i = 0; i < asset.atlasTextureCount && i < tex.Length; i++) if (tex[i] == null) return true;
+            return false;
+        }
+
+        // シーンの切り替えや再生で消されないようにする
+        static void Protect()
+        {
+            if (asset == null) return;
+            asset.hideFlags = HideFlags.HideAndDontSave;
+            if (asset.material != null) asset.material.hideFlags = HideFlags.HideAndDontSave;
+            if (asset.atlasTextures == null) return;
+            foreach (var t in asset.atlasTextures) if (t != null) t.hideFlags = HideFlags.HideAndDontSave;
+        }
+
+        static void Rebuild()
+        {
+            Release();
+            try
+            {
+                var paths = Font.GetPathsToOSFonts();
+                foreach (var file in Files)
+                {
+                    var path = paths.FirstOrDefault(x => string.Equals(Path.GetFileName(x), file, StringComparison.OrdinalIgnoreCase));
+                    if (path != null && TryFont(path)) return;
+                }
+            }
+            catch (Exception e)
+            {
+                Release();
+                Debug.LogWarning("[PackageBundler] font: " + e.Message);
+            }
+        }
+
+        static bool TryFont(string path)
+        {
+            // OS フォントの「名前」ではなく「ファイル」から作ると、UI Toolkit でも使えるフォントデータ付きになる
+            font = new Font(path) { hideFlags = HideFlags.HideAndDontSave };
+            asset = FontAsset.CreateFontAsset(font, 60, 6, UnityEngine.TextCore.LowLevel.GlyphRenderMode.SDFAA,
+                4096, 4096, AtlasPopulationMode.Dynamic, true);
+            if (asset != null)
+            {
+                Protect();
+                string missing;
+                // 日本語を実際に描けるフォントだけを使う。画面の文字は先に全部入れておく
+                if (asset.TryAddCharacters(Probe, out missing))
+                {
+                    asset.TryAddCharacters(new string(Txt.T.Values.SelectMany(v => v).SelectMany(s => s)
+                        .Where(c => !char.IsControl(c)).Distinct().ToArray()), out missing);
+                    Protect();
+                    return true;
+                }
+            }
+            Release();
+            return false;
+        }
+
+        static void Release()
+        {
+            if (asset != null)
+            {
+                var tex = asset.atlasTextures;
+                var mat = asset.material;
+                UnityEngine.Object.DestroyImmediate(asset);
+                if (tex != null) foreach (var t in tex) if (t != null) UnityEngine.Object.DestroyImmediate(t);
+                if (mat != null) UnityEngine.Object.DestroyImmediate(mat);
+            }
+            if (font != null) UnityEngine.Object.DestroyImmediate(font);
+            asset = null; font = null;
+        }
+    }
+
+    // ================================================================== 前の版の記録
+    /// <summary>
+    /// 一覧に入っていたパッケージの中身（GUID とハッシュ）を版ごとに覚えておく。差し替えて前のファイルが消えたあとも、
+    /// 「プロジェクトに入っているのは前の版だ」と中身で確かめるのに使う。
+    /// 保存場所: %LOCALAPPDATA%\UnityPackageBundler\versions.bin
+    /// </summary>
+    internal static class VersionStore
+    {
+        public class Entry
+        {
+            public string id, path;
+            public long size, ticks;
+            public Guid[] guids;
+            public ulong[] hashes;
+        }
+
+        const int KeepPerSource = 20;
+        static readonly object gate = new object();
+        static List<Entry> list;
+        static long loadedStamp = -1;
+
+        static string FilePath
+        {
+            get
+            {
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "UnityPackageBundler", "versions.bin");
+            }
+        }
+
+        static bool Same(Entry e, string id, string path, FileInfo fi)
+        {
+            return e.id == id && e.size == fi.Length && e.ticks == fi.LastWriteTimeUtc.Ticks
+                && string.Equals(e.path, path, StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool Has(string id, string path)
+        {
+            var fi = new FileInfo(path);
+            lock (gate) return Items().Any(e => Same(e, id, path, fi));
+        }
+
+        public static void Remember(string id, string path)
+        {
+            if (!File.Exists(path) || Has(id, path)) return;
+            var c = OriginIndex.Get(path);
+            lock (gate)
+            {
+                var items = Items();
+                items.Add(new Entry { id = id, path = path, size = c.size, ticks = c.ticks, guids = c.guids, hashes = c.hashes });
+                var mine = items.Where(e => e.id == id).ToList();
+                for (int i = 0; i < mine.Count - KeepPerSource; i++) items.Remove(mine[i]);
+                Save(items);
+            }
+        }
+
+        /// <summary>同じ行に前に入っていたもの、または名前が同じもの</summary>
+        public static List<Entry> Find(string id, string stem)
+        {
+            lock (gate) return Items().Where(e => e.id == id || (stem.Length >= 2 && VersionUtil.Stem(e.path) == stem)).ToList();
+        }
+
+        // 別の Unity が書いた分も拾う
+        static List<Entry> Items()
+        {
+            long stamp = File.Exists(FilePath) ? File.GetLastWriteTimeUtc(FilePath).Ticks : 0;
+            if (list != null && stamp == loadedStamp) return list;
+            var l = new List<Entry>();
+            try
+            {
+                if (stamp != 0)
+                    using (var br = new BinaryReader(File.OpenRead(FilePath), Encoding.UTF8))
+                    {
+                        if (br.ReadInt32() == 1)
+                        {
+                            int n = br.ReadInt32();
+                            for (int i = 0; i < n; i++)
+                            {
+                                var e = new Entry { id = br.ReadString(), path = br.ReadString(), size = br.ReadInt64(), ticks = br.ReadInt64() };
+                                int m = br.ReadInt32();
+                                e.guids = new Guid[m]; e.hashes = new ulong[m];
+                                for (int k = 0; k < m; k++) { e.guids[k] = new Guid(br.ReadBytes(16)); e.hashes[k] = br.ReadUInt64(); }
+                                l.Add(e);
+                            }
+                        }
+                    }
+            }
+            catch (Exception) { if (list != null) return list; l.Clear(); }
+            list = l; loadedStamp = stamp;
+            return list;
+        }
+
+        static void Save(List<Entry> items)
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
+                var tmp = FilePath + ".tmp";
+                using (var bw = new BinaryWriter(File.Create(tmp), Encoding.UTF8))
+                {
+                    bw.Write(1);
+                    bw.Write(items.Count);
+                    foreach (var e in items)
+                    {
+                        bw.Write(e.id); bw.Write(e.path); bw.Write(e.size); bw.Write(e.ticks);
+                        bw.Write(e.guids.Length);
+                        for (int k = 0; k < e.guids.Length; k++) { bw.Write(e.guids[k].ToByteArray()); bw.Write(e.hashes[k]); }
+                    }
+                }
+                if (File.Exists(FilePath)) File.Delete(FilePath);
+                File.Move(tmp, FilePath);
+                loadedStamp = File.GetLastWriteTimeUtc(FilePath).Ticks;
+            }
+            catch (Exception) { }
+        }
+    }
+
+    // ================================================================== このプロジェクトに入れた記録
+    /// <summary>
+    /// このツールで最後に入れた版をプロジェクトごとに覚えておく（UserSettings/PackageBundlerImports.json）。
+    /// 入れたあとにユーザーが手を加えたファイルを「版が違う」と間違えないために使う。
+    /// </summary>
+    [InitializeOnLoad]
+    internal static class ImportLog
+    {
+        [Serializable] public class Item { public string id = "", path = ""; public long size, ticks; }
+        [Serializable] class Data { public string package = ""; public List<Item> items = new List<Item>(); }
+
+        const string PendingKey = "PackageBundler.PendingImport";
+        static string FilePath { get { return Path.GetFullPath(Path.Combine(Application.dataPath, "../UserSettings/PackageBundlerImports.json")); } }
+
+        static ImportLog()
+        {
+            AssetDatabase.importPackageCompleted += Commit;
+            AssetDatabase.importPackageCancelled += Forget;
+            AssetDatabase.importPackageFailed += (name, error) => Forget(name);
+        }
+
+        /// <summary>インポートを始める前に呼ぶ。終わったときに記録し、キャンセルされたら記録しない</summary>
+        public static void Begin(string packagePath, IEnumerable<BundlerSource> sources)
+        {
+            var d = new Data { package = Path.GetFileNameWithoutExtension(packagePath) };
+            foreach (var s in sources)
+            {
+                var fi = new FileInfo(s.path);
+                if (fi.Exists) d.items.Add(new Item { id = s.id, path = s.path, size = fi.Length, ticks = fi.LastWriteTimeUtc.Ticks });
+            }
+            SessionState.SetString(PendingKey, JsonUtility.ToJson(d));
+        }
+
+        static Data Pending(string name)
+        {
+            var json = SessionState.GetString(PendingKey, "");
+            if (json.Length == 0) return null;
+            var d = JsonUtility.FromJson<Data>(json);
+            name = Path.GetFileName(name ?? "");
+            if (name.EndsWith(".unitypackage", StringComparison.OrdinalIgnoreCase)) name = Path.GetFileNameWithoutExtension(name);
+            return d != null && d.package == name ? d : null;
+        }
+
+        static void Forget(string name)
+        {
+            if (Pending(name) != null) SessionState.EraseString(PendingKey);
+        }
+
+        static void Commit(string name)
+        {
+            var d = Pending(name);
+            if (d == null) return;
+            SessionState.EraseString(PendingKey);
+            try
+            {
+                var all = Load();
+                foreach (var i in d.items) { all.RemoveAll(x => x.id == i.id); all.Add(i); }
+                Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
+                File.WriteAllText(FilePath, JsonUtility.ToJson(new Data { items = all }, true), Encoding.UTF8);
+            }
+            catch (Exception e) { Debug.LogWarning("[PackageBundler] " + Txt.F("warn_cfg_save", e.Message)); }
+        }
+
+        public static List<Item> Load()
+        {
+            try
+            {
+                if (File.Exists(FilePath))
+                {
+                    var d = JsonUtility.FromJson<Data>(File.ReadAllText(FilePath, Encoding.UTF8));
+                    if (d != null && d.items != null) return d.items;
+                }
+            }
+            catch (Exception) { }
+            return new List<Item>();
+        }
+    }
+
+    // ================================================================== 更新版かどうかの判定
+    /// <summary>
+    /// .unitypackage には版の情報がないので、中身で判定する。まとめパッケージと違うファイルが、知っている「前の版」の中身と
+    /// 同じなら更新版、「もっと新しい版」の中身と同じならプロジェクトの方が新しい。どちらでもなければ決めつけない。
+    /// </summary>
+    internal static class UpdateJudge
+    {
+        public enum Kind { NotInstalled, UpToDate, Update, ProjectNewer, Unknown }
+
+        public class Known
+        {
+            public string path;
+            public int relation;                 // 1: まとめパッケージの方が新しい / -1: こちらの方が新しい / 0: 分からない
+            public Dictionary<Guid, ulong> map;
+        }
+
+        public class Verdict
+        {
+            public Kind kind;
+            public string from;                  // 入っていた版（分かったとき）
+            public int modified;                 // どの版とも違うファイル（ユーザーやツールが書き換えたもの）
+        }
+
+        /// <param name="sameRow">一覧の同じ行に前に入っていたもの（ユーザーが差し替えたもの）か</param>
+        /// <param name="exported">どちらかがプロジェクトから書き出したもの（日時が版の新しさを表さない）か</param>
+        public static int Relation(string current, long currentTicks, string other, long otherTicks, bool sameRow, bool exported)
+        {
+            bool a = VersionUtil.HasNumber(current), b = VersionUtil.HasNumber(other);
+            if (a && b) return VersionUtil.IsNewer(current, other) ? 1 : VersionUtil.IsNewer(other, current) ? -1 : 0;
+            if (a) return sameRow ? 1 : 0;       // 番号のない名前から番号付きに差し替えた
+            if (b || exported) return 0;
+            return currentTicks.CompareTo(otherTicks);
+        }
+
+        // Unity やユーザーがインポート後に書き換えることが多い種類
+        static readonly HashSet<string> Editable = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            { ".mat", ".prefab", ".asset", ".anim", ".controller", ".overridecontroller", ".unity", ".mask", ".playable", ".preset", ".json" };
+        public static bool IsEditable(string path) { return Editable.Contains(Path.GetExtension(path)); }
+
+        /// <param name="bundle">このパッケージから入るファイル（ほかのパッケージの中身が優先されるものは除く）</param>
+        /// <param name="project">プロジェクトに入っているファイルの中身</param>
+        /// <param name="editable">そのうち、あとから書き換えられやすい種類のもの</param>
+        /// <param name="importedSame">このツールで、まったく同じ版をこのプロジェクトに入れたことがあるか</param>
+        public static Verdict Judge(Dictionary<Guid, ulong> bundle, Dictionary<Guid, ulong> project, HashSet<Guid> editable,
+            List<Known> known, bool importedSame)
+        {
+            var same = new List<Guid>(); var diff = new List<Guid>(); var missing = new List<Guid>();
+            foreach (var kv in bundle)
+            {
+                ulong h;
+                if (!project.TryGetValue(kv.Key, out h)) missing.Add(kv.Key);
+                else if (h == kv.Value) same.Add(kv.Key);
+                else diff.Add(kv.Key);
+            }
+            if (diff.Count == 0 && missing.Count == 0) return new Verdict { kind = Kind.UpToDate };
+
+            var olders = known.Where(k => k.relation > 0).ToList();
+            var newers = known.Where(k => k.relation < 0).ToList();
+            int older = 0, newer = 0, modified = 0;
+            foreach (var g in diff)
+            {
+                bool o = olders.Any(k => Match(k, g, project[g])), n = newers.Any(k => Match(k, g, project[g]));
+                if (o && !n) older++;
+                else if (n && !o) newer++;
+                else if (!o) modified++;
+            }
+            // 一番よく合う前の版（表示用）
+            var best = olders.Select(k => new { k, hit = project.Count(p => Match(k, p.Key, p.Value)), miss = project.Count(p => k.map.ContainsKey(p.Key) && !Match(k, p.Key, p.Value)) })
+                .OrderBy(x => x.miss).ThenByDescending(x => x.hit).Select(x => x.k).FirstOrDefault();
+
+            if (newer > 0) return new Verdict { kind = older > 0 ? Kind.Unknown : Kind.ProjectNewer, modified = modified };
+            if (older > 0) return new Verdict { kind = Kind.Update, from = best.path, modified = modified };
+
+            // ファイルが増えただけの更新: 前の版の中身がそろっていて、足りないのは前の版にないファイル
+            foreach (var k in olders)
+            {
+                bool added = missing.Any(g => !k.map.ContainsKey(g));
+                bool fits = !missing.Any(g => k.map.ContainsKey(g)) && same.All(g => Match(k, g, bundle[g]));
+                if (added && fits && same.Count > 0) return new Verdict { kind = Kind.Update, from = k.path, modified = modified };
+            }
+            if (importedSame || diff.Count == 0) return new Verdict { kind = Kind.UpToDate, modified = modified };
+            // 新しい版にしかない中身がすでに入っていて、違うのは書き換えられやすい種類だけ → 手を加えただけ
+            bool hasNew = olders.Count > 0 && same.Any(g => olders.All(k => !Match(k, g, bundle[g])));
+            if (hasNew && diff.All(editable.Contains)) return new Verdict { kind = Kind.UpToDate, modified = modified };
+            return new Verdict { kind = Kind.Unknown, modified = modified };
+        }
+
+        static bool Match(Known k, Guid g, ulong h)
+        {
+            ulong x;
+            return k.map.TryGetValue(g, out x) && x == h;
+        }
+    }
+
+    // ================================================================== 「更新版だけインポート」の画面
+    internal class UpdateImportWindow : EditorWindow
+    {
+        class Item
+        {
+            public BundlerSource src;
+            public Dictionary<Guid, ulong> map;       // このパッケージから入るファイル
+            public HashSet<Guid> own;                 // ほかのパッケージと重ならないファイル（入っているかの判断に使う）
+            public List<UpdateJudge.Known> known = new List<UpdateJudge.Known>();
+            public UpdateJudge.Verdict verdict;
+            public bool on, failed;
+        }
+
+        List<BundlerSource> sources;
+        string presetName, watch;
+        List<Item> items = new List<Item>();
+        bool checking;
+        int run;
+        string error;
+
+        // 進み具合（裏のスレッドから書き換える）
+        volatile string phase = "";
+        long bytesDone, bytesTotal;
+        double phaseStart;
+
+        VisualElement busyBox, fill, listBox;
+        Label busyTitle, busyEta;
+        Button importButton;
+
+        /// <param name="presetSources">選択中のプリセットで入れるもの（一覧の順 = 上が優先）</param>
+        public static void Open(List<BundlerSource> presetSources, string presetName, string watch)
+        {
+            foreach (var old in Resources.FindObjectsOfTypeAll<UpdateImportWindow>()) old.Close();
+            var w = CreateInstance<UpdateImportWindow>();
+            w.titleContent = new GUIContent(Txt.Tr("btn_updates"));
+            w.sources = presetSources;
+            w.presetName = presetName;
+            w.watch = watch;
+            w.minSize = new Vector2(420, 420);
+            w.ShowUtility();
+        }
+
+        void OnEnable() { EditorApplication.update += Tick; }
+        void OnDisable() { EditorApplication.update -= Tick; run++; }
+        void OnFocus() { JaFont.Check(); }
+
+        void CreateGUI()
+        {
+            // スクリプトの再コンパイルで中身が消えたら閉じる（開き直せば確認し直せる）
+            if (sources == null) { EditorApplication.delayCall += () => { if (this != null) Close(); }; return; }
+            var root = rootVisualElement;
+            var style = UnityPackageBundler.LoadStyle(this);
+            if (style != null) root.styleSheets.Add(style);
+            root.AddToClassList("pop-root");
+            JaFont.Apply(root);
+
+            var title = new Label(Txt.Tr("btn_updates"));
+            title.AddToClassList("pop-title");
+            root.Add(title);
+            var sub = new Label(Txt.Tr("upd_msg"));
+            sub.AddToClassList("pop-upd-text");
+            root.Add(sub);
+            var preset = new Label(Txt.F("upd_preset", presetName));
+            preset.AddToClassList("pop-count");
+            root.Add(preset);
+
+            busyBox = new VisualElement();
+            busyBox.AddToClassList("pop-upd-busy");
+            busyTitle = new Label();
+            busyTitle.AddToClassList("pop-scan-title");
+            var track = new VisualElement();
+            track.AddToClassList("pop-scan-track");
+            fill = new VisualElement();
+            fill.AddToClassList("pop-scan-fill");
+            track.Add(fill);
+            busyEta = new Label();
+            busyEta.AddToClassList("pop-scan-note");
+            busyBox.Add(busyTitle);
+            busyBox.Add(track);
+            busyBox.Add(busyEta);
+            root.Add(busyBox);
+
+            var scroll = new ScrollView(ScrollViewMode.Vertical);
+            scroll.AddToClassList("pop-scroll");
+            listBox = scroll.contentContainer;
+            root.Add(scroll);
+
+            var footer = new VisualElement();
+            footer.AddToClassList("pop-footer");
+            importButton = new Button(Import);
+            importButton.AddToClassList("pop-btn");
+            footer.Add(importButton);
+            root.Add(footer);
+
+            StartCheck();
+        }
+
+        // -------------------------------------------------------------- 確認
+        void Phase(string key, long total)
+        {
+            phase = key;
+            System.Threading.Interlocked.Exchange(ref bytesDone, 0);
+            System.Threading.Interlocked.Exchange(ref bytesTotal, total);
+            phaseStart = OriginIndex.Now;
+        }
+
+        void Step(long n) { System.Threading.Interlocked.Add(ref bytesDone, n); }
+
+        async void StartCheck()
+        {
+            int my = ++run;
+            checking = true; error = null;
+            Phase("upd_ph_read", 0);
+            Draw();
+            try
+            {
+                var list = sources.Select(s => new Item { src = s }).ToList();
+                // 1. まとめパッケージに入っているものの中身を読む
+                await System.Threading.Tasks.Task.Run(() => ReadSources(list));
+                if (my != run) return;
+
+                // 2. プロジェクトでの場所を調べる（Unity の機能なので裏ではできない）
+                var pathOf = new Dictionary<Guid, string>();
+                foreach (var it in list) if (it.map != null) Locate(it.map.Keys, pathOf);
+
+                // 3. プロジェクトのファイルと比べ、違うものは手元にあるほかの版も調べる
+                var project = new Dictionary<Guid, ulong>();
+                await System.Threading.Tasks.Task.Run(() =>
+                {
+                    HashProject(pathOf, project);
+                    ReadVersions(list, project);
+                });
+                if (my != run) return;
+
+                var editable = new HashSet<Guid>(pathOf.Where(kv => UpdateJudge.IsEditable(kv.Value)).Select(kv => kv.Key));
+                var log = ImportLog.Load();
+                foreach (var it in list.Where(x => x.map != null))
+                {
+                    foreach (var k in it.known) Locate(k.map.Keys, pathOf);
+                    it.verdict = JudgeOne(it, list, project, pathOf, editable, log);
+                    it.on = it.verdict.kind == UpdateJudge.Kind.Update;
+                }
+                items = list;
+            }
+            catch (Exception e)
+            {
+                if (my != run) return;
+                error = e.Message;
+                Debug.LogException(e);
+            }
+            checking = false;
+            Draw();
+        }
+
+        static void Locate(IEnumerable<Guid> guids, Dictionary<Guid, string> pathOf)
+        {
+            foreach (var g in guids)
+            {
+                if (pathOf.ContainsKey(g)) continue;
+                var p = AssetDatabase.GUIDToAssetPath(g.ToString("N"));
+                pathOf[g] = !string.IsNullOrEmpty(p) && File.Exists(p) ? p : "";
+            }
+        }
+
+        void ReadSources(List<Item> list)
+        {
+            Phase("upd_ph_read", list.Sum(x => SizeOf(x.src.path)));
+            foreach (var it in list)
+            {
+                try { it.map = OriginIndex.ToMap(OriginIndex.Get(it.src.path)); VersionStore.Remember(it.src.id, it.src.path); }
+                catch (Exception) { it.failed = true; }
+                Step(SizeOf(it.src.path));
+            }
+            // 同じファイルが複数のパッケージに入っていたら、上にある方の中身が使われる
+            var taken = new HashSet<Guid>();
+            var count = new Dictionary<Guid, int>();
+            foreach (var it in list.Where(x => x.map != null))
+                foreach (var g in it.map.Keys) { int c; count.TryGetValue(g, out c); count[g] = c + 1; }
+            foreach (var it in list.Where(x => x.map != null))
+            {
+                it.own = new HashSet<Guid>(it.map.Keys.Where(g => count[g] == 1));
+                it.map = it.map.Where(kv => taken.Add(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value);
+            }
+        }
+
+        static long SizeOf(string path)
+        {
+            try { return ZipUtil.ReadSize(path); } catch (Exception) { return 0; }
+        }
+
+        void HashProject(Dictionary<Guid, string> pathOf, Dictionary<Guid, ulong> project)
+        {
+            var files = pathOf.Where(kv => kv.Value.StartsWith("Assets/")).ToList();
+            Phase("upd_ph_project", files.Sum(kv => SizeOf(kv.Value)));
+            foreach (var kv in files)
+            {
+                try { project[kv.Key] = OriginIndex.HashFile(kv.Value); Step(SizeOf(kv.Value)); }
+                catch (Exception) { }
+            }
+        }
+
+        void ReadVersions(List<Item> list, Dictionary<Guid, ulong> project)
+        {
+            // 入っていて、中身が違うものだけ調べればよい
+            var need = list.Where(it => it.map != null && it.map.Keys.Any(project.ContainsKey)
+                && it.map.Any(kv => { ulong h; return !project.TryGetValue(kv.Key, out h) || h != kv.Value; })).ToList();
+            if (need.Count == 0) return;
+
+            Phase("upd_ph_find", 0);
+            var todo = new List<KeyValuePair<Item, string>>();
+            foreach (var it in need)
+            {
+                var src = it.src;
+                var stem = VersionUtil.Stem(src.path);
+                long ticks = ZipUtil.TimeOf(src.path).Ticks;
+                foreach (var e in VersionStore.Find(src.id, stem))
+                {
+                    if (string.Equals(e.path, src.path, StringComparison.OrdinalIgnoreCase) && e.ticks == ticks) continue;
+                    Add(it, e.path, ticks, e.ticks, e.id == src.id, OriginIndex.ToMap(new OriginIndex.Cand { guids = e.guids, hashes = e.hashes }));
+                }
+                if (stem.Length < 2) continue;
+                foreach (var f in UnityPackageBundler.NearbyPackages(src, watch).Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    try { if (VersionUtil.Stem(f) != stem) continue; } catch (Exception) { continue; }
+                    if (!string.Equals(f, src.path, StringComparison.OrdinalIgnoreCase)) todo.Add(new KeyValuePair<Item, string>(it, f));
+                }
+            }
+            Phase("upd_ph_versions", todo.Sum(x => SizeOf(x.Value)));
+            foreach (var t in todo)
+            {
+                try
+                {
+                    var c = OriginIndex.Get(t.Value);
+                    Add(t.Key, t.Value, ZipUtil.TimeOf(t.Key.src.path).Ticks, c.ticks, false, OriginIndex.ToMap(c));
+                }
+                catch (Exception) { /* 壊れたファイルなどは飛ばす */ }
+                Step(SizeOf(t.Value));
+            }
+        }
+
+        static void Add(Item it, string path, long ticks, long otherTicks, bool sameRow, Dictionary<Guid, ulong> map)
+        {
+            bool exported = ZipUtil.IsProjectExport(it.src.path) || ZipUtil.IsProjectExport(path);
+            it.known.Add(new UpdateJudge.Known
+            {
+                path = path, map = map,
+                relation = UpdateJudge.Relation(it.src.path, ticks, path, otherTicks, sameRow, exported),
+            });
+        }
+
+        static UpdateJudge.Verdict JudgeOne(Item it, List<Item> all, Dictionary<Guid, ulong> project, Dictionary<Guid, string> pathOf,
+            HashSet<Guid> editable, List<ImportLog.Item> log)
+        {
+            var none = new UpdateJudge.Verdict { kind = UpdateJudge.Kind.NotInstalled };
+            if (it.map.Count == 0) return none;
+            // 入っているか: このパッケージだけのファイルが半分以上あるか（同梱のシェーダーなどが重なっているだけでは数えない）
+            var others = new HashSet<Guid>(all.Where(x => x != it && x.own != null).SelectMany(x => x.own));
+            var sets = new List<List<Guid>> { (it.own.Count > 0 ? it.own : new HashSet<Guid>(it.map.Keys)).ToList() };
+            foreach (var k in it.known) sets.Add(k.map.Keys.Where(g => !others.Contains(g) && (it.own.Contains(g) || !it.map.ContainsKey(g))).ToList());
+            // VCC で入れたもの（Packages/）は VCC に任せる
+            if (sets[0].Count(g => pathOf[g].StartsWith("Packages/")) * 2 >= sets[0].Count) return none;
+
+            var rec = log.FirstOrDefault(x => x.id == it.src.id);
+            bool installed = sets.Any(s => s.Count > 0 && s.Count(g => pathOf[g].StartsWith("Assets/")) * 2 >= s.Count)
+                || (rec != null && sets[0].Any(project.ContainsKey));
+            if (!installed) return none;
+
+            var fi = new FileInfo(it.src.path);
+            bool same = rec != null && fi.Exists && rec.size == fi.Length && rec.ticks == fi.LastWriteTimeUtc.Ticks
+                && string.Equals(rec.path, it.src.path, StringComparison.OrdinalIgnoreCase);
+            return UpdateJudge.Judge(it.map, project, editable, it.known, same);
+        }
+
+        // -------------------------------------------------------------- 表示
+        void Tick()
+        {
+            if (!checking || busyBox == null) return;
+            long total = System.Threading.Interlocked.Read(ref bytesTotal), done = System.Threading.Interlocked.Read(ref bytesDone);
+            busyTitle.text = Txt.Tr(phase);
+            fill.style.width = Length.Percent(total > 0 ? Mathf.Clamp01((float)done / total) * 100f : 0f);
+            double t = OriginIndex.Now - phaseStart;
+            busyEta.text = total <= 0 ? "" : done <= 0 || t < 5 ? Txt.Tr("proj_eta_calc")
+                : ProjectPickWindow.EtaText(t * (total - done) / done);
+        }
+
+        void Draw()
+        {
+            if (listBox == null) return;
+            busyBox.style.display = checking ? DisplayStyle.Flex : DisplayStyle.None;
+            listBox.Clear();
+            if (!checking)
+            {
+                var updates = items.Where(x => x.verdict != null && x.verdict.kind == UpdateJudge.Kind.Update).ToList();
+                var unknown = items.Where(x => x.verdict != null && x.verdict.kind == UpdateJudge.Kind.Unknown).ToList();
+                var failed = items.Where(x => x.failed).ToList();
+
+                if (error != null) Note(Card(null), Txt.F("upd_error", error));
+                else if (updates.Count == 0) Note(Card(null), Txt.Tr("upd_none"));
+                else
+                {
+                    var card = Card("upd_sec");
+                    foreach (var it in updates) Row(card, it, it.verdict.from != null ? Txt.F("upd_from", ShortName(it.verdict.from)) : "");
+                }
+                if (unknown.Count > 0)
+                {
+                    var card = Card("upd_unknown_sec");
+                    Note(card, Txt.Tr("upd_unknown_msg"));
+                    foreach (var it in unknown) Row(card, it, "");
+                }
+                if (failed.Count > 0)
+                    Note(Card(null), Txt.F("upd_failed", string.Join("\n", failed.Select(x => ShortName(x.src.path)))));
+            }
+            UpdateButton();
+        }
+
+        VisualElement Card(string titleKey)
+        {
+            var card = new VisualElement();
+            card.AddToClassList("pop-card");
+            if (titleKey != null)
+            {
+                var t = new Label(Txt.Tr(titleKey));
+                t.AddToClassList("pop-card-title");
+                card.Add(t);
+            }
+            listBox.Add(card);
+            return card;
+        }
+
+        static void Note(VisualElement parent, string text)
+        {
+            var l = new Label(text);
+            l.AddToClassList("pop-upd-text");
+            parent.Add(l);
+        }
+
+        void Row(VisualElement card, Item it, string note)
+        {
+            var row = new VisualElement();
+            row.AddToClassList("pop-row");
+            row.AddToClassList("pop-check-row");
+            var t = new Toggle { value = it.on };
+            row.Add(t);
+            var col = new VisualElement();
+            col.AddToClassList("pop-grow");
+            var name = new Label(ShortName(it.src.path)) { tooltip = it.src.path.Replace('\\', '/') };
+            name.AddToClassList("pop-toggle-label");
+            col.Add(name);
+            if (it.verdict.modified > 0 && it.verdict.kind == UpdateJudge.Kind.Update)
+                note += (note.Length > 0 ? "\n" : "") + Txt.F("upd_modified", it.verdict.modified);
+            if (note.Length > 0) Note(col, note);
+            col.RegisterCallback<ClickEvent>(e => t.value = !t.value);
+            row.Add(col);
+            row.EnableInClassList("pop-check-row--off", !it.on);
+            t.RegisterValueChangedCallback(e =>
+            {
+                it.on = e.newValue;
+                row.EnableInClassList("pop-check-row--off", !it.on);
+                UpdateButton();
+            });
+            card.Add(row);
+        }
+
+        static string ShortName(string path) { return VersionUtil.Label(path); }
+
+        void UpdateButton()
+        {
+            int n = checking ? 0 : items.Count(x => x.on);
+            importButton.text = checking ? Txt.Tr("upd_btn_wait") : Txt.F("upd_btn", n);
+            importButton.SetEnabled(n > 0);
+        }
+
+        // -------------------------------------------------------------- インポート
+        void Import()
+        {
+            var picked = items.Where(x => x.on).Select(x => x.src).ToList();
+            if (picked.Count == 0) return;
+            // 重なったファイルでどれを優先するかを決めるため、選んでいないものも渡す（書き出すのは選んだものだけ）
+            var order = sources.Where(s => File.Exists(s.path)).Reverse().ToList();
+            var gone = picked.Where(s => !File.Exists(s.path)).ToList();
+            if (gone.Count > 0)
+            {
+                EditorUtility.DisplayDialog(Txt.Tr("dlg_title"),
+                    Txt.F("dlg_missing", string.Join("\n", gone.Select(s => Path.GetFileName(s.path)))), Txt.Tr("dlg_ok"));
+                return;
+            }
+            var tmp = Path.GetFullPath(Path.Combine(Application.dataPath, "../Temp/PackageBundler_Updates.unitypackage"));
+            try
+            {
+                var only = new HashSet<int>(picked.Select(s => order.IndexOf(s)));
+                var log = Bundler.Build(order.Select(s => s.path).ToList(), tmp, null,
+                    (msg, p) => EditorUtility.DisplayProgressBar(Txt.Tr("dlg_title"), msg, p), only,
+                    g => { var p = AssetDatabase.GUIDToAssetPath(g); return !string.IsNullOrEmpty(p) && (File.Exists(p) || Directory.Exists(p)); });
+                Debug.Log("[PackageBundler]\n" + log);
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+                EditorUtility.ClearProgressBar();
+                EditorUtility.DisplayDialog(Txt.Tr("dlg_title"), Txt.F("dlg_build_fail", e.Message), Txt.Tr("dlg_ok"));
+                return;
+            }
+            finally { EditorUtility.ClearProgressBar(); }
+            ImportLog.Begin(tmp, picked);
+            AssetDatabase.ImportPackage(tmp, UnityPackageBundler.InteractiveImport);
+            Close();
+        }
+    }
+
     // ================================================================== ウィンドウ
     public class UnityPackageBundler : EditorWindow
     {
         /// <summary>ツールのバージョン（配布パッケージのファイル名・README もここから作る）</summary>
-        public const string Version = "0.0.1";
+        public const string Version = "0.0.2";
 
         const string PrefTab = "PackageBundler.Tab";
         const string PrefInteractive = "PackageBundler.InteractiveImport";
@@ -1819,9 +2710,9 @@ namespace PackageBundlerTool
 
         // まとめる
         VisualElement sourcesBox, logSection;
-        Label dropZone, logLabel, badge, importCountLabel;
+        Label dropZone, logLabel, badge, importCountLabel, updatesNote;
         VisualElement dropOverlay;
-        Button buildButton, revealButton, logHeader;
+        Button buildButton, updatesButton, revealButton, logHeader;
 
         // プリセット
         DropdownField presetDropdown;
@@ -1857,6 +2748,7 @@ namespace PackageBundlerTool
 
         void OnFocus()
         {
+            JaFont.Check();
             // 別の Unity で一覧を変えた場合にも追従する（名前入力中は作り直さない）
             if (renaming || (nameRow != null && nameRow.style.display == DisplayStyle.Flex)) return;
             cfg = BundlerConfigStore.Load();
@@ -1894,10 +2786,10 @@ namespace PackageBundlerTool
             l10n = new PopL10n(Txt.T);
 
             var root = rootVisualElement;
-            var style = LoadStyle();
+            var style = LoadStyle(this);
             if (style != null) root.styleSheets.Add(style);
             root.AddToClassList("pop-root");
-            ApplyJapaneseFont(root);
+            JaFont.Apply(root);
 
             // ヘッダー
             var header = new VisualElement();
@@ -2093,6 +2985,15 @@ namespace PackageBundlerTool
             buildButton.AddToClassList("pop-btn");
             footer.Add(buildButton);
 
+            updatesButton = l10n.Tip(l10n.Text(new Button(OpenUpdates), "btn_updates"), "tip_updates");
+            updatesButton.AddToClassList("pop-btn");
+            updatesButton.AddToClassList("pop-btn--sub");
+            footer.Add(updatesButton);
+            updatesNote = l10n.Text(new Label(), "note_updates_save");
+            updatesNote.AddToClassList("pop-note");
+            updatesNote.AddToClassList("pop-note--center");
+            footer.Add(updatesNote);
+
             badge = l10n.Text(new Label(), "badge_done");
             badge.AddToClassList("pop-badge");
             badge.style.display = DisplayStyle.None;
@@ -2252,9 +3153,9 @@ namespace PackageBundlerTool
             return box;
         }
 
-        StyleSheet LoadStyle()
+        internal static StyleSheet LoadStyle(EditorWindow w)
         {
-            var script = MonoScript.FromScriptableObject(this);
+            var script = MonoScript.FromScriptableObject(w);
             var dir = Path.GetDirectoryName(AssetDatabase.GetAssetPath(script));
             if (string.IsNullOrEmpty(dir)) return null;
             return AssetDatabase.LoadAssetAtPath<StyleSheet>(Path.Combine(dir, "PopTool.uss").Replace('\\', '/'));
@@ -2439,6 +3340,9 @@ namespace PackageBundlerTool
             buildButton.SetEnabled(canBuild && !upToDate);
             buildButton.EnableInClassList("pop-btn--done", upToDate);
             buildButton.tooltip = string.IsNullOrEmpty(cfg.outputPath) ? Txt.Tr("st_no_output") : "";
+            // 更新版だけインポートは「保存したまとめパッケージ」とプロジェクトを比べるので、保存してから
+            updatesButton.SetEnabled(upToDate);
+            updatesNote.style.display = built && !upToDate ? DisplayStyle.Flex : DisplayStyle.None;
             revealButton.style.display = File.Exists(cfg.outputPath) ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
@@ -2755,8 +3659,22 @@ namespace PackageBundlerTool
             else ZipPickWindow.Show(path, refs, true, pick);
         }
 
+        /// <summary>差し替える前に、今の版の中身を覚えておく（「更新版だけインポート」で、入っている版を見分けるため）</summary>
+        static void KeepVersion(BundlerSource s)
+        {
+            try
+            {
+                if (!File.Exists(s.path) || VersionStore.Has(s.id, s.path)) return;
+                EditorUtility.DisplayProgressBar(Txt.Tr("dlg_title"), Txt.F("prog_scan", Path.GetFileName(s.path)), 0.5f);
+                VersionStore.Remember(s.id, s.path);
+            }
+            catch (Exception) { /* 覚えられなくても差し替えはできる */ }
+            finally { EditorUtility.ClearProgressBar(); }
+        }
+
         void SetSourcePath(BundlerSource s, string real, string origin)
         {
+            KeepVersion(s);
             s.path = Norm(real);
             s.origin = origin ?? "";
             Save();
@@ -2863,6 +3781,7 @@ namespace PackageBundlerTool
                     var prev = cfg.sources.FirstOrDefault(x => SamePath(x.path, dst));
                     if (prev != null)
                     {
+                        KeepVersion(prev);
                         MoveInto(tmp, dst);
                         prev.removed = false;
                         if (!string.IsNullOrEmpty(picks[i].origin)) prev.origin = picks[i].origin;
@@ -2881,6 +3800,7 @@ namespace PackageBundlerTool
                         MoveInto(tmp, dst);
                         if (choice == 0)
                         {
+                            KeepVersion(near);
                             near.path = dst;
                             near.origin = picks[i].origin ?? "";
                             Save();
@@ -2941,6 +3861,7 @@ namespace PackageBundlerTool
                     Txt.F("dlg_other_ver", Path.GetFileName(path), Path.GetFileName(same.path)),
                     Txt.Tr("dlg_btn_replace"), Txt.Tr("dlg_btn_add_sep")))
             {
+                KeepVersion(same);
                 same.path = path;
                 same.origin = origin;
             }
@@ -3041,6 +3962,7 @@ namespace PackageBundlerTool
                 // 一部だけ: 選んだものだけで一時パッケージを作ってインポート
                 var tmp = Path.GetFullPath(Path.Combine(Application.dataPath, "../Temp/PackageBundler_Selected.unitypackage"));
                 if (!BuildTo(selected.Select(s => s.path).Reverse().ToList(), tmp, false)) return;
+                ImportLog.Begin(tmp, selected);
                 AssetDatabase.ImportPackage(tmp, interactiveImport);
                 return;
             }
@@ -3056,7 +3978,17 @@ namespace PackageBundlerTool
                 if (r == 0 && !DoBuild()) return;
             }
             if (!File.Exists(cfg.outputPath)) return;
+            // 「このままインポート」で古いまとめを入れたときは、今の一覧の版が入ったわけではないので記録しない
+            if (cfg.lastBuildSignature == Signature()) ImportLog.Begin(cfg.outputPath, selected);
             AssetDatabase.ImportPackage(cfg.outputPath, interactiveImport);
+        }
+
+        internal static bool InteractiveImport { get { return EditorPrefs.GetBool(PrefInteractive, true); } }
+
+        void OpenUpdates()
+        {
+            var preset = SelectedPreset;
+            UpdateImportWindow.Open(SelectedSources(), preset == null ? Txt.Tr("preset_all") : preset.name, cfg.watchFolder);
         }
 
         /// <summary>このツールのフォルダ（スクリプトと USS）を、親フォルダごと同梱用に集める</summary>
@@ -3159,6 +4091,7 @@ namespace PackageBundlerTool
             listed.Add(Norm(cfg.outputPath));
             foreach (var x in cfg.sources) if (!string.IsNullOrEmpty(x.origin)) listed.Add(Norm(x.origin));
             var watch = cfg.watchFolder;
+            var ids = cfg.sources.Where(x => !x.removed).Select(x => new KeyValuePair<string, string>(x.id, x.path)).ToList();
 
             System.Threading.Tasks.Task.Run(() =>
             {
@@ -3176,7 +4109,22 @@ namespace PackageBundlerTool
                     scanFull = false;
                     lock (scanLock) scanning = false;
                 }
+                RememberVersions(ids);
             });
+        }
+
+        static int remembering;
+
+        // 一覧にあるパッケージの中身を裏で覚えておく（読むのは新しいものだけ）
+        static void RememberVersions(List<KeyValuePair<string, string>> ids)
+        {
+            if (System.Threading.Interlocked.Exchange(ref remembering, 1) != 0) return;
+            try
+            {
+                foreach (var x in ids)
+                    try { VersionStore.Remember(x.Key, x.Value); } catch (Exception) { }
+            }
+            finally { System.Threading.Interlocked.Exchange(ref remembering, 0); }
         }
 
         void PollScan()
@@ -3235,26 +4183,8 @@ namespace PackageBundlerTool
             if (!string.IsNullOrEmpty(watch) && sources.Count > 0)
             {
                 string wkey = watch + "|" + WatchDepth;
-                List<string> wfiles = null;
-                lock (watchCacheLock)
-                    if (watchCache != null && watchCacheKey == wkey && (DateTime.UtcNow - watchCacheTime).TotalSeconds < WatchCacheSeconds)
-                        wfiles = watchCache;
-                if (wfiles == null)
-                {
-                    wfiles = new List<string>();
-                    string[] tops;
-                    try { tops = Directory.Exists(watch) ? Directory.GetDirectories(watch) : new string[0]; }
-                    catch (Exception) { tops = new string[0]; }
-                    if (report) { scanDone = 0; scanTotal = tops.Length + sources.Count; }
-                    ListPackages(watch, 0, wfiles);
-                    foreach (var t in tops)
-                    {
-                        ListPackages(t, WatchDepth - 1, wfiles);
-                        if (report) scanDone++;
-                    }
-                    lock (watchCacheLock) { watchCache = wfiles; watchCacheKey = wkey; watchCacheTime = DateTime.UtcNow; }
-                }
-                else if (report) { scanDone = 0; scanTotal = sources.Count; }
+                if (report) { scanDone = 0; scanTotal = sources.Count; }
+                var wfiles = WatchFiles(watch, tops => { if (report) scanTotal = tops + sources.Count; }, () => { if (report) scanDone++; });
                 cache[wkey] = wfiles;
             }
 
@@ -3300,6 +4230,40 @@ namespace PackageBundlerTool
                 if (report) scanDone++;
             }
             return result;
+        }
+
+        /// <summary>「更新版を探す場所」にあるパッケージの一覧（少しの間覚えておく）</summary>
+        static List<string> WatchFiles(string watch, Action<int> begin, Action step)
+        {
+            string key = watch + "|" + WatchDepth;
+            lock (watchCacheLock)
+                if (watchCache != null && watchCacheKey == key && (DateTime.UtcNow - watchCacheTime).TotalSeconds < WatchCacheSeconds)
+                    return watchCache;
+            var files = new List<string>();
+            string[] tops;
+            try { tops = Directory.Exists(watch) ? Directory.GetDirectories(watch) : new string[0]; }
+            catch (Exception) { tops = new string[0]; }
+            if (begin != null) begin(tops.Length);
+            ListPackages(watch, 0, files);
+            foreach (var t in tops)
+            {
+                ListPackages(t, WatchDepth - 1, files);
+                if (step != null) step();
+            }
+            lock (watchCacheLock) { watchCache = files; watchCacheKey = key; watchCacheTime = DateTime.UtcNow; }
+            return files;
+        }
+
+        /// <summary>同じパッケージのほかの版がありそうな場所（更新版を探すときと同じ範囲）にあるパッケージ</summary>
+        internal static List<string> NearbyPackages(BundlerSource src, string watch)
+        {
+            var files = new List<string>();
+            var own = SafeDir(string.IsNullOrEmpty(src.origin) ? src.path : src.origin);
+            if (!string.IsNullOrEmpty(own)) ListPackages(own, 0, files);
+            var up = UpDir(own, 2);
+            if (!string.IsNullOrEmpty(src.origin) && up != null) ListPackages(up, 2, files);
+            if (!string.IsNullOrEmpty(watch)) files.AddRange(WatchFiles(watch, null, null));
+            return files;
         }
 
         /// <summary>更新版を探す場所の深さ（「このプロジェクトから追加」で元のファイルを探す深さと同じ）</summary>
@@ -3350,56 +4314,6 @@ namespace PackageBundlerTool
         static string Disp(string p)
         {
             return string.IsNullOrEmpty(p) ? "" : p.Replace('\\', '/');
-        }
-
-        // ---- 日本語フォント
-        // Unity 標準フォントには漢字がなく、一部が中国語フォントで代替表示されてしまうため、
-        // Windows / Mac の日本語 UI フォントを明示的に使う
-        static Font cachedFont;
-        static bool fontTried;
-
-        // Windows の日本語フォントのファイル名（上から順に試す）
-        static readonly string[] JaFontFiles =
-        {
-            "meiryo.ttc", "yugothm.ttc", "yugothr.ttc", "biz-udgothicr.ttc", "msgothic.ttc",
-        };
-
-        static void ApplyJapaneseFont(VisualElement root)
-        {
-            try
-            {
-                if (!fontTried)
-                {
-                    fontTried = true;
-                    cachedFont = LoadJapaneseFont();
-                }
-                // 読み込めたときだけ使う（失敗したら Unity 標準フォントのまま。文字が消えないように）
-                if (cachedFont != null) root.style.unityFontDefinition = FontDefinition.FromFont(cachedFont);
-            }
-            catch (Exception e)
-            {
-                Debug.LogWarning("[PackageBundler] font: " + e.Message);
-            }
-        }
-
-        static Font LoadJapaneseFont()
-        {
-            var paths = Font.GetPathsToOSFonts();
-            foreach (var file in JaFontFiles)
-            {
-                var path = paths.FirstOrDefault(x => string.Equals(Path.GetFileName(x), file, StringComparison.OrdinalIgnoreCase));
-                if (path == null) continue;
-                // OS フォントの「名前」ではなく「ファイル」から作ると、UI Toolkit でも使えるフォントデータ付きになる
-                var font = new Font(path);
-                if (UnityEngine.TextCore.LowLevel.FontEngine.LoadFontFace(font, 90) ==
-                    UnityEngine.TextCore.LowLevel.FontEngineError.Success)
-                {
-                    font.hideFlags = HideFlags.HideAndDontSave;
-                    return font;
-                }
-                DestroyImmediate(font);
-            }
-            return null;
         }
 
         static string Norm(string p)
