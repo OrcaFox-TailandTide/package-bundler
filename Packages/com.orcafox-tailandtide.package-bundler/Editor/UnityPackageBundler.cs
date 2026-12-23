@@ -2601,6 +2601,8 @@ namespace PackageBundlerTool
         // 途中で再コンパイルが入ったら、終わったことにならないので次に確認し直す
         static async void Check()
         {
+            if (checking) return;
+            checking = true;
             try
             {
                 var cfg = BundlerConfigStore.Load();
@@ -2613,7 +2615,19 @@ namespace PackageBundlerTool
                 }
             }
             catch (Exception e) { Debug.LogWarning("[PackageBundler] " + Txt.F("upd_error", e.Message)); }
+            finally { checking = false; }
             SessionState.SetBool(DoneKey, true);
+        }
+
+        static bool checking;
+
+        /// <summary>メニューからツールを開いたとき。「あとで」を選んだあとでも、ここからもう一度確認できる</summary>
+        public static void CheckAgain()
+        {
+            // 起動時の確認がまだなら、そちらに任せる
+            if (!SessionState.GetBool(DoneKey, false) || BundleJob.Running) return;
+            if (Resources.FindObjectsOfTypeAll<BundleUpdateWindow>().Length > 0 || Resources.FindObjectsOfTypeAll<UpdateImportWindow>().Length > 0) return;
+            Check();
         }
 
         /// <summary>① で「あとで」を選んだときも、今のまとめパッケージとは比べる</summary>
@@ -2684,8 +2698,7 @@ namespace PackageBundlerTool
             var w = CreateInstance<BundleUpdateWindow>();
             w.titleContent = new GUIContent(Txt.Tr("title"));
             w.found = found;
-            w.minSize = new Vector2(420, 420);
-            w.ShowUtility();
+            NoticeUi.Show(w, found.Count);
         }
 
         void OnFocus() { JaFont.Check(); }
@@ -2739,6 +2752,16 @@ namespace PackageBundlerTool
             title.AddToClassList("pop-title");
             root.Add(title);
             Note(root, Txt.Tr(msgKey)).AddToClassList("pop-upd-msg");
+        }
+
+        /// <summary>中身の数に合わせた高さで、Unity の画面の真ん中に出す</summary>
+        public static void Show(EditorWindow w, int rows)
+        {
+            var size = new Vector2(420, Mathf.Clamp(260 + rows * 44, 340, 640));
+            w.minSize = new Vector2(380, 300);
+            w.ShowUtility();
+            var main = EditorGUIUtility.GetMainWindowPosition();
+            w.position = new Rect(main.center - size / 2, size);
         }
 
         public static VisualElement Scroll(VisualElement root)
@@ -2864,8 +2887,7 @@ namespace PackageBundlerTool
             w.presetName = presetName;
             w.watch = watch;
             if (found != null) w.items = found;
-            w.minSize = new Vector2(420, 420);
-            w.ShowUtility();
+            NoticeUi.Show(w, found != null ? found.Count(x => x.verdict != null && (x.verdict.kind == UpdateJudge.Kind.Update || x.verdict.kind == UpdateJudge.Kind.Unknown)) : 0);
         }
 
         void OnEnable() { EditorApplication.update += Tick; }
@@ -3253,6 +3275,7 @@ namespace PackageBundlerTool
         {
             var w = GetWindow<UnityPackageBundler>("Package Bundler");
             w.minSize = new Vector2(400, 380);
+            UpdateNotice.CheckAgain();
         }
 
         void OnEnable()
