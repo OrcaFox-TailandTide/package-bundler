@@ -113,6 +113,8 @@ namespace PackageBundlerTool
             ["tip_remove"]     = new[] { "一覧から外す", "Remove from the list" },
             ["btn_build_new"]  = new[] { "まとめパッケージを作成", "Build bundle" },
             ["btn_build_save"] = new[] { "変更を保存", "Save changes" },
+            ["job_save"]       = new[] { "保存中…", "Saving…" },
+            ["job_import"]     = new[] { "準備中…", "Preparing…" },
             ["btn_build_done"] = new[] { "保存済み", "Saved" },
             ["tip_drag"]       = new[] { "ドラッグで並べ替え", "Drag to reorder" },
             ["btn_undo_remove"] = new[] { "元に戻す", "Undo" },
@@ -3382,7 +3384,7 @@ namespace PackageBundlerTool
             buildButton = new Button(async () => await DoBuild());
             buildButton.AddToClassList("pop-btn");
             footer.Add(buildButton);
-            saveBar = NewBar(footer);
+            saveBar = NewBar(footer, "job_save");
 
             badge = l10n.Text(new Label(), "badge_done");
             badge.AddToClassList("pop-badge");
@@ -3488,11 +3490,11 @@ namespace PackageBundlerTool
             importButton = new Button(ImportToProject);
             importButton.AddToClassList("pop-btn");
             footer.Add(importButton);
-            importBar = NewBar(footer);
+            importBar = NewBar(footer, "job_import");
             return footer;
         }
 
-        static VisualElement NewBar(VisualElement parent)
+        VisualElement NewBar(VisualElement parent, string key)
         {
             var bar = new VisualElement();
             bar.AddToClassList("pop-job-bar");
@@ -3500,6 +3502,9 @@ namespace PackageBundlerTool
             var fill = new VisualElement();
             fill.AddToClassList("pop-job-fill");
             bar.Add(fill);
+            var text = l10n.Text(new Label(), key);
+            text.AddToClassList("pop-job-text");
+            bar.Add(text);
             parent.Add(bar);
             return bar;
         }
