@@ -604,10 +604,10 @@ namespace PackageBundlerTool
         }
 
         /// <summary>sources を順に合成して outputPath に書き出す。後ろのものほど優先。結果ログを返す。</summary>
-        /// <param name="only">指定すると、この番号の sources に入っているものだけを書き出す。中身はほかの sources も含めた優先順で決め、
-        /// 選んでいない方が優先されるファイルは、プロジェクトにもうあるなら（exists）書き出さない（古い中身で上書きしないため）</param>
+        /// <param name="only">指定すると、この番号の sources に入っているものだけを書き出す（すぐ読み込んで捨てる一時ファイルなので、圧縮しない）</param>
+        /// <param name="skip">書き出さないもの</param>
         public static string Build(IList<string> sources, string outputPath, IList<ExtraAsset> extras, Action<string, float> progress,
-            HashSet<int> only = null, Func<string, bool> exists = null)
+            HashSet<int> only = null, HashSet<string> skip = null)
         {
             int n = sources.Count;
             var winner = new Dictionary<string, int>();
@@ -650,7 +650,7 @@ namespace PackageBundlerTool
             if (only != null)
             {
                 foreach (var g in winner.Keys.ToList())
-                    if (!wanted.Contains(g) || (!only.Contains(winner[g]) && exists(g))) winner.Remove(g);
+                    if (!wanted.Contains(g) || (skip != null && skip.Contains(g))) winner.Remove(g);
                 foreach (var k in overrides.Keys.Where(k => !only.Contains(k.Item1) || !only.Contains(k.Item2)).ToList()) overrides.Remove(k);
             }
 
@@ -678,11 +678,13 @@ namespace PackageBundlerTool
             try
             {
                 using (var fs = File.Create(tmp))
-                using (var gz = new GZipStream(fs, System.IO.Compression.CompressionLevel.Optimal))
+                using (var gz = new GZipStream(fs, only != null ? System.IO.Compression.CompressionLevel.NoCompression : System.IO.Compression.CompressionLevel.Optimal))
                 {
                     var written = new HashSet<string>();
+                    var used = new HashSet<int>(winner.Values);
                     for (int i = 0; i < n; i++)
                     {
+                        if (!used.Contains(i)) continue;
                         if (progress != null) progress(Txt.F("prog_write", Path.GetFileName(sources[i])), 0.3f + 0.7f * i / n);
                         using (var st = OpenPackage(sources[i]))
                         {
@@ -2922,11 +2924,13 @@ namespace PackageBundlerTool
             var tmp = Path.GetFullPath(Path.Combine(Application.dataPath, "../Temp/PackageBundler_Updates.unitypackage"));
             try
             {
-                var only = new HashSet<int>(picked.Select(s => order.IndexOf(s)));
-                var log = Bundler.Build(order.Select(s => s.path).ToList(), tmp, null,
-                    (msg, p) => EditorUtility.DisplayProgressBar(Txt.Tr("dlg_title"), msg, p), only,
+                EditorUtility.DisplayProgressBar(Txt.Tr("dlg_title"), Txt.Tr("upd_ph_read"), 0);
+                var plan = Plan(order.Select(s => s.path).ToList(), new HashSet<int>(picked.Select(s => order.IndexOf(s))),
                     g => { var p = AssetDatabase.GUIDToAssetPath(g); return !string.IsNullOrEmpty(p) && (File.Exists(p) || Directory.Exists(p)); });
-                Debug.Log("[PackageBundler]\n" + log);
+                // 1 個だけで、ほかのパッケージの中身が優先されるファイルもなければ、作り直さずそのまま入れる（普通のインポートと同じ速さ）
+                if (plan.asIs != null) tmp = plan.asIs;
+                else Debug.Log("[PackageBundler]\n" + Bundler.Build(plan.sources, tmp, null,
+                    (msg, p) => EditorUtility.DisplayProgressBar(Txt.Tr("dlg_title"), msg, p), plan.only, plan.skip));
             }
             catch (Exception e)
             {
@@ -2939,6 +2943,40 @@ namespace PackageBundlerTool
             ImportLog.Begin(tmp, picked);
             AssetDatabase.ImportPackage(tmp, UnityPackageBundler.InteractiveImport);
             return true;
+        }
+
+        public class PlanResult
+        {
+            public string asIs;                 // このファイルをそのまま入れればよい
+            public List<string> sources;        // 読む必要があるパッケージだけ（後ろのものほど優先）
+            public HashSet<int> only;           // そのうち、選んだもの
+            public HashSet<string> skip = new HashSet<string>();
+        }
+
+        /// <summary>
+        /// まとめパッケージ全部を読み直さずに済むよう、覚えてある中身の一覧から、読むパッケージを決める。
+        /// 選んでいない方が優先されるファイルは、プロジェクトにもうあるなら入れない（古い中身で上書きしないため）。
+        /// </summary>
+        /// <param name="order">まとめパッケージに入れるもの（後ろのものほど優先）</param>
+        public static PlanResult Plan(List<string> order, HashSet<int> picked, Func<string, bool> exists)
+        {
+            var r = new PlanResult();
+            var wanted = new HashSet<Guid>(picked.SelectMany(i => OriginIndex.Get(order[i]).guids));
+            var winner = new Dictionary<Guid, int>();
+            for (int i = 0; i < order.Count; i++)
+                foreach (var g in OriginIndex.Get(order[i]).guids)
+                    if (wanted.Contains(g)) winner[g] = i;
+            var use = new HashSet<int>(picked);
+            foreach (var kv in winner.Where(x => !picked.Contains(x.Value)))
+            {
+                var g = kv.Key.ToString("N");
+                if (exists(g)) r.skip.Add(g); else use.Add(kv.Value);
+            }
+            var idx = use.OrderBy(x => x).ToList();
+            r.sources = idx.Select(x => order[x]).ToList();
+            r.only = new HashSet<int>(idx.Select((x, k) => picked.Contains(x) ? k : -1).Where(k => k >= 0));
+            if (idx.Count == 1 && r.skip.Count == 0) r.asIs = r.sources[0];
+            return r;
         }
     }
 
