@@ -652,13 +652,13 @@ namespace PackageBundlerTool
             for (int i = 0; i < n; i++)
             {
                 var seen = new HashSet<string>();
-                using (var file = File.OpenRead(sources[i]))
-                using (var st = OpenPackage(file))
+                using (var input = File.OpenRead(sources[i]))
+                using (var st = OpenPackage(input))
                 {
                     var tr = new TarReader(st);
                     while (tr.Next())
                     {
-                        report("prog_scan", 0f, 0.25f, i, every, file);
+                        report("prog_scan", 0f, 0.25f, i, every, input);
                         string guid, file;
                         if (!IsFile(tr.Type) || !SplitEntry(tr.Name, out guid, out file)) continue;
                         if (seen.Add(guid))
@@ -719,13 +719,13 @@ namespace PackageBundlerTool
                     for (int i = 0; i < n; i++)
                     {
                         if (!used.Contains(i)) continue;
-                        using (var file = File.OpenRead(sources[i]))
-                        using (var st = OpenPackage(file))
+                        using (var input = File.OpenRead(sources[i]))
+                        using (var st = OpenPackage(input))
                         {
                             var tr = new TarReader(st);
                             while (tr.Next())
                             {
-                                report("prog_write", 0.25f, 1f, i, targets, file);
+                                report("prog_write", 0.25f, 1f, i, targets, input);
                                 string guid, file;
                                 if (!IsFile(tr.Type) || !SplitEntry(tr.Name, out guid, out file)) continue;
                                 int w;
