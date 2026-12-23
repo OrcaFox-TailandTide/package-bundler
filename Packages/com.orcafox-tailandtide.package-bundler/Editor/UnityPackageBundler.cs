@@ -384,7 +384,30 @@ namespace PackageBundlerTool
         {
             if (!File.Exists(path)) { File.Move(tmp, path); return; }
             try { File.Replace(tmp, path, backup); }
-            catch (PlatformNotSupportedException) { File.Delete(path); File.Move(tmp, path); }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is PlatformNotSupportedException)
+            {
+                // クラウド同期のフォルダやネットワーク上では、入れ替えができないことがある
+                Swap(tmp, path, backup);
+            }
+        }
+
+        /// <summary>前のファイルを別名にしてから置く。置けなければ元に戻す</summary>
+        internal static void Swap(string tmp, string path, string backup)
+        {
+            var old = backup ?? path + ".old";
+            if (File.Exists(path))
+            {
+                if (File.Exists(old)) File.Delete(old);
+                File.Move(path, old);
+            }
+            try { File.Move(tmp, path); }
+            catch (Exception)
+            {
+                if (!File.Exists(path) && File.Exists(old)) File.Move(old, path);
+                throw;
+            }
+            if (backup == null)
+                try { File.Delete(old); } catch (Exception) { /* 残っても動作には影響しない */ }
         }
     }
 
@@ -1053,6 +1076,49 @@ namespace PackageBundlerTool
             catch (Exception) { return false; }
         }
 
+        /// <summary>取り出したファイルの、ExtractRoot から下のフォルダ（zip の名前、同名があるときは zip の中のフォルダ）</summary>
+        static string[] ExtractDirs(string path)
+        {
+            var rest = Path.GetDirectoryName(Path.GetFullPath(path)).Substring(Path.GetFullPath(ExtractRoot).Length);
+            return rest.Split(new[] { '/', '\\' }, StringSplitOptions.RemoveEmptyEntries);
+        }
+
+        /// <summary>取り出したファイルの、元の zip の名前</summary>
+        public static string ExtractedZipName(string path)
+        {
+            try { return ExtractDirs(path).FirstOrDefault(); }
+            catch (Exception) { return null; }
+        }
+
+        /// <summary>同じ zip に同じ名前のパッケージが 2 つ以上あるときに、区別するための zip の中のフォルダ名。なければ空</summary>
+        public static string InnerFolder(string path)
+        {
+            try
+            {
+                if (IsRef(path))
+                {
+                    var entry = EntryOf(path).Replace('\\', '/');
+                    int i = entry.LastIndexOf('/');
+                    if (i <= 0) return "";
+                    var name = entry.Substring(i);
+                    return ListPackages(ZipOf(path)).Count(x => ("/" + EntryOf(x).Replace('\\', '/')).EndsWith(name, StringComparison.OrdinalIgnoreCase)) > 1
+                        ? entry.Substring(0, i).Replace('/', '_') : "";
+                }
+                if (!IsExtracted(path) || IsProjectExport(path)) return "";
+                var dirs = ExtractDirs(path);
+                return dirs.Length < 2 ? "" : Regex.Replace(dirs[1], @"_?[0-9a-f]{8}( \(\d+\))?$", "");
+            }
+            catch (Exception) { return ""; }
+        }
+
+        /// <summary>同じ zip に入っている、同じ名前の別のパッケージ（アバター別など）と分かるか</summary>
+        public static bool IsSibling(string a, string b)
+        {
+            Func<string, string> key = x => Regex.Replace(InnerFolder(x).ToLowerInvariant(), @"[^\p{L}]+", "");
+            string x1 = key(a), x2 = key(b);
+            return x1.Length > 0 && x2.Length > 0 && x1 != x2;
+        }
+
         public static bool IsExtracted(string path)
         {
             try { return Path.GetFullPath(path).StartsWith(Path.GetFullPath(ExtractRoot), StringComparison.OrdinalIgnoreCase); }
@@ -1461,20 +1527,64 @@ namespace PackageBundlerTool
         public static Cand ReadOnce(string path) { return Read(path); }
 
         /// <summary>
-        /// 2 つのパッケージで同じファイル（GUID）がどれだけあるか（少ない方に対する割合）。
-        /// 名前が似ているだけの別の商品（Hair01 と Hair02 など）を、更新版と間違えないために使う。読めなければ 0
+        /// 同じ商品の別の版と言えるか。名前が似ているだけの別の商品（Hair01 と Hair02 など）を、更新版と間違えないために使う。
         /// </summary>
-        public static float Overlap(string a, string b)
+        /// <param name="shared">ほかの商品にも入っているファイル（同梱のシェーダーなど）。数えない</param>
+        public static bool SameProduct(Dictionary<Guid, ulong> a, Dictionary<Guid, ulong> b, HashSet<Guid> shared)
         {
-            try
-            {
-                var x = new HashSet<Guid>(Get(a).guids);
-                var y = new HashSet<Guid>(Get(b).guids);
-                return x.Count == 0 || y.Count == 0 ? 0 : (float)x.Count(y.Contains) / Math.Min(x.Count, y.Count);
-            }
-            catch (Exception) { return 0; }
+            var x = a.Keys.Where(g => !shared.Contains(g)).ToList();
+            var y = b.Keys.Where(g => !shared.Contains(g)).ToList();
+            if (x.Count == 0) x = a.Keys.ToList();
+            if (y.Count == 0) y = b.Keys.ToList();
+            if (x.Count == 0 || y.Count == 0) return false;
+            int kept = x.Count(b.ContainsKey);
+            if (kept < 0.5f * Math.Min(x.Count, y.Count)) return false;
+            // 一部が別のファイルに入れ替わったのに、残りが 1 つも変わっていないなら、同じものを同梱しただけの別の商品
+            // （同じ商品の更新なら、入れ替わったファイルを使っている側も変わる）
+            bool replaced = kept < x.Count && y.Any(g => !a.ContainsKey(g));
+            return !replaced || a.Any(kv => { ulong h; return b.TryGetValue(kv.Key, out h) && h != kv.Value; });
         }
-        public const float SameTool = 0.5f;
+
+        /// <summary>一覧のうち、名前の違う商品に入っているファイル</summary>
+        static HashSet<Guid> SharedWith(string path, IEnumerable<string> all)
+        {
+            var stem = VersionUtil.Stem(path);
+            var r = new HashSet<Guid>();
+            foreach (var p in all)
+            {
+                if (VersionUtil.Stem(p) == stem || !File.Exists(p)) continue;
+                try { r.UnionWith(Get(p).guids); }
+                catch (Exception) { }
+            }
+            return r;
+        }
+
+        /// <summary>候補（新しい順）から、path の更新版を選ぶ。なければ null</summary>
+        public static string PickUpdate(string path, List<string> cands, IEnumerable<string> all)
+        {
+            // 今のファイルが見つからないときは、名前だけで選ぶ
+            if (!File.Exists(path)) return cands.FirstOrDefault(f => !ZipUtil.IsSibling(path, f));
+            if (cands.Count == 0) return null;
+            Dictionary<Guid, ulong> cur;
+            try { cur = ToMap(Get(path)); }
+            catch (Exception) { return null; }
+            var shared = SharedWith(path, all);
+            string best = null;
+            int most = -1;
+            foreach (var f in cands)
+            {
+                if (best != null && VersionUtil.IsNewer(best, f)) break;
+                try
+                {
+                    // 同じ版が 2 つ以上あるとき（1 つの zip にアバター別で入っているなど）は、今のものに一番近い方
+                    var map = ToMap(Get(f));
+                    int kept = map.Keys.Count(cur.ContainsKey);
+                    if (kept > most && SameProduct(cur, map, shared)) { best = f; most = kept; }
+                }
+                catch (Exception) { /* 読めないファイルは飛ばす */ }
+            }
+            return best;
+        }
 
         public static Dictionary<Guid, ulong> ToMap(Cand c)
         {
@@ -2070,7 +2180,7 @@ namespace PackageBundlerTool
                 n = NameOnly(path);
                 // zip から取り出したものは、zip の名前のフォルダに入っている。番号がなければその名前を使う
                 if (!Regex.IsMatch(n, @"\d") && ZipUtil.IsExtracted(path) && !ZipUtil.IsProjectExport(path))
-                    n = Path.GetFileName(Path.GetDirectoryName(path)) ?? n;
+                    n = ZipUtil.ExtractedZipName(path) ?? n;
             }
             return Regex.Replace(n, @"\s*\(\d+\)$", "");
         }
@@ -2105,7 +2215,16 @@ namespace PackageBundlerTool
         public static bool HasNumber(string path) { return Version(path).Length > 0; }
 
         /// <summary>表示用の名前（番号がないときは zip の名前）</summary>
-        public static string Label(string path) { return Clean(path); }
+        public static string Label(string path) { return Clean(path) + Inner(path); }
+
+        /// <summary>一覧の行に出す名前</summary>
+        public static string RowName(string path) { return Path.GetFileNameWithoutExtension(path) + Inner(path); }
+
+        static string Inner(string path)
+        {
+            var inner = ZipUtil.InnerFolder(path);
+            return inner.Length > 0 ? " (" + inner + ")" : "";
+        }
 
         public static bool IsNewer(string candidate, string current)
         {
@@ -2557,7 +2676,6 @@ namespace PackageBundlerTool
         {
             public BundlerSource src;
             public Dictionary<Guid, ulong> map;       // このパッケージから入るファイル
-            public HashSet<Guid> all;                 // このパッケージのファイル全部
             public HashSet<Guid> own;                 // ほかのパッケージと重ならないファイル（入っているかの判断に使う）
             public List<UpdateJudge.Known> known = new List<UpdateJudge.Known>();
             public UpdateJudge.Verdict verdict;
@@ -2639,7 +2757,6 @@ namespace PackageBundlerTool
                 foreach (var g in it.map.Keys) { int c; count.TryGetValue(g, out c); count[g] = c + 1; }
             foreach (var it in list.Where(x => x.map != null))
             {
-                it.all = new HashSet<Guid>(it.map.Keys);
                 it.own = new HashSet<Guid>(it.map.Keys.Where(g => count[g] == 1));
                 it.map = it.map.Where(kv => taken.Add(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value);
             }
@@ -2677,9 +2794,10 @@ namespace PackageBundlerTool
                 long ticks = ZipUtil.TimeOf(src.path).Ticks;
                 foreach (var e in VersionStore.Find(src.id, stem))
                 {
-                    if (e.id != src.id && !SameTool(it, e.guids)) continue;
+                    var map = OriginIndex.ToMap(new OriginIndex.Cand { guids = e.guids, hashes = e.hashes });
+                    if (e.id != src.id && !SameProduct(it, map, list)) continue;
                     if (string.Equals(e.path, src.path, StringComparison.OrdinalIgnoreCase) && e.ticks == ticks) continue;
-                    Add(it, e.path, ticks, e.ticks, e.id == src.id, OriginIndex.ToMap(new OriginIndex.Cand { guids = e.guids, hashes = e.hashes }));
+                    Add(it, e.path, ticks, e.ticks, e.id == src.id, map);
                 }
                 if (stem.Length < 2) continue;
                 foreach (var f in UnityPackageBundler.NearbyPackages(src, watch).Distinct(StringComparer.OrdinalIgnoreCase))
@@ -2694,7 +2812,8 @@ namespace PackageBundlerTool
                 try
                 {
                     var c = OriginIndex.Get(t.Value);
-                    if (SameTool(t.Key, c.guids)) Add(t.Key, t.Value, ZipUtil.TimeOf(t.Key.src.path).Ticks, c.ticks, false, OriginIndex.ToMap(c));
+                    var map = OriginIndex.ToMap(c);
+                    if (SameProduct(t.Key, map, list)) Add(t.Key, t.Value, ZipUtil.TimeOf(t.Key.src.path).Ticks, c.ticks, false, map);
                 }
                 catch (Exception) { /* 壊れたファイルなどは飛ばす */ }
                 Step(SizeOf(t.Value));
@@ -2702,10 +2821,11 @@ namespace PackageBundlerTool
         }
 
         // 名前が似ているだけの別の商品が入っているのを、「前の版が入っている」と間違えない
-        static bool SameTool(Item it, Guid[] guids)
+        static bool SameProduct(Item it, Dictionary<Guid, ulong> map, List<Item> list)
         {
-            int all = it.all.Count;
-            return all > 0 && guids.Length > 0 && guids.Count(it.all.Contains) >= OriginIndex.SameTool * Math.Min(all, guids.Length);
+            var stem = VersionUtil.Stem(it.src.path);
+            var shared = new HashSet<Guid>(list.Where(x => x.map != null && VersionUtil.Stem(x.src.path) != stem).SelectMany(x => x.map.Keys));
+            return OriginIndex.SameProduct(it.map, map, shared);
         }
 
         static void Add(Item it, string path, long ticks, long otherTicks, bool sameRow, Dictionary<Guid, ulong> map)
@@ -4098,7 +4218,7 @@ namespace PackageBundlerTool
                 {
                     item.AddToClassList("pop-item--removed");
                     var rrow = Row();
-                    var rname = new Label(Path.GetFileNameWithoutExtension(s.path)) { tooltip = Disp(s.path) };
+                    var rname = new Label(VersionUtil.RowName(s.path)) { tooltip = Disp(s.path) };
                     rname.AddToClassList("pop-item-name");
                     rrow.Add(rname);
                     var undo = new Button(() => UndoRemove(idx)) { text = Txt.Tr("btn_undo_remove"), tooltip = Txt.Tr("tip_undo_remove") };
@@ -4119,7 +4239,7 @@ namespace PackageBundlerTool
                 t.RegisterValueChangedCallback(e => { s.enabled = e.newValue; Save(); RefreshAll(); });
                 row.Add(t);
 
-                var name = new Label(Path.GetFileNameWithoutExtension(s.path) + (exists ? "" : Txt.Tr("missing_suffix")));
+                var name = new Label(VersionUtil.RowName(s.path) + (exists ? "" : Txt.Tr("missing_suffix")));
                 name.tooltip = Disp(s.path);
                 name.AddToClassList("pop-item-name");
                 if (!exists) name.AddToClassList("pop-item-name--missing");
@@ -4279,7 +4399,7 @@ namespace PackageBundlerTool
                     UpdateImportButton();
                     row.EnableInClassList("pop-check-row--off", !e.newValue);
                 });
-                var lbl = new Label(Path.GetFileNameWithoutExtension(src.path));
+                var lbl = new Label(VersionUtil.RowName(src.path));
                 lbl.tooltip = Disp(src.path);
                 lbl.AddToClassList("pop-toggle-label");
                 if (!isAll) lbl.RegisterCallback<ClickEvent>(e => t.value = !t.value);
@@ -4772,9 +4892,9 @@ namespace PackageBundlerTool
 
             bool isNew = false;
             var stem = VersionUtil.Stem(path);
-            var same = stem.Length >= 2 ? cfg.sources.FirstOrDefault(s => !s.removed && VersionUtil.Stem(s.path) == stem) : null;
+            var same = stem.Length >= 2 ? cfg.sources.FirstOrDefault(s => !s.removed && VersionUtil.Stem(s.path) == stem && !ZipUtil.IsSibling(path, s.path)) : null;
             if (same != null && EditorUtility.DisplayDialog(Txt.Tr("dlg_title"),
-                    Txt.F("dlg_other_ver", Path.GetFileName(path), Path.GetFileName(same.path)),
+                    Txt.F("dlg_other_ver", VersionUtil.RowName(path), VersionUtil.RowName(same.path)),
                     Txt.Tr("dlg_btn_replace"), Txt.Tr("dlg_btn_add_sep")))
             {
                 KeepVersion(same);
@@ -5255,11 +5375,9 @@ namespace PackageBundlerTool
                         catch (Exception) { /* 名前が読めないファイルなどは飛ばす */ }
                     }
                 }
-                // 新しい順に中身を見て、同じツールと言えるものを選ぶ（今のファイルが見つからないときは、名前だけで選ぶ）
-                bool known = File.Exists(path);
-                string best = null;
-                foreach (var f in cands.OrderBy(x => x, Comparer<string>.Create((x, y) => VersionUtil.IsNewer(x, y) ? -1 : VersionUtil.IsNewer(y, x) ? 1 : 0)))
-                    if (!known || OriginIndex.Overlap(path, f) >= OriginIndex.SameTool) { best = f; break; }
+                var best = OriginIndex.PickUpdate(path,
+                    cands.OrderBy(x => x, Comparer<string>.Create((x, y) => VersionUtil.IsNewer(x, y) ? -1 : VersionUtil.IsNewer(y, x) ? 1 : 0)).ToList(),
+                    sources.Select(x => x[0]));
                 if (best != null) result[path] = Norm(best);
                 if (report) scanDone++;
             }
