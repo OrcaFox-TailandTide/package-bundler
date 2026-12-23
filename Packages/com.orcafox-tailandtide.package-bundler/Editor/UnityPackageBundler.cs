@@ -93,6 +93,8 @@ namespace PackageBundlerTool
             ["btn_use_newer"]  = new[] { "これに差し替え", "Replace" },
             ["btn_replace"]    = new[] { "差し替え", "Replace" },
             ["tip_enabled"]    = new[] { "まとめに入れる", "Include in the bundle" },
+            ["btn_import_one"] = new[] { "インポート", "Import" },
+            ["tip_import_one"] = new[] { "開いているプロジェクトにインポート", "Import into the open project" },
             ["tip_replace"]    = new[] { "別のファイルに差し替え", "Replace with another file" },
             ["tip_remove"]     = new[] { "一覧から外す", "Remove from the list" },
             ["btn_build_new"]  = new[] { "まとめパッケージを作成", "Build bundle" },
@@ -264,6 +266,7 @@ namespace PackageBundlerTool
         public bool enabled = true; // まとめパッケージに入れるか
         public bool removed;        // ×で外した（保存するまでは「元に戻す」で戻せる）
         public string origin = "";  // zip から取り出したときの元の zip（更新版を探す場所に使う）
+        public bool fresh;          // 追加してから、まだどのプロジェクトにもインポートしていない
         public bool Live { get { return enabled && !removed; } }
     }
 
@@ -2168,6 +2171,7 @@ namespace PackageBundlerTool
                 foreach (var i in d.items) { all.RemoveAll(x => x.id == i.id); all.Add(i); }
                 Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
                 File.WriteAllText(FilePath, JsonUtility.ToJson(new Data { items = all }, true), Encoding.UTF8);
+                UnityPackageBundler.ClearFresh(d.items.Select(x => x.id));
             }
             catch (Exception e) { Debug.LogWarning("[PackageBundler] " + Txt.F("warn_cfg_save", e.Message)); }
         }
@@ -2896,6 +2900,16 @@ namespace PackageBundlerTool
         {
             var picked = items.Where(x => x.on).Select(x => x.src).ToList();
             if (picked.Count == 0) return;
+            if (PartialImport.Run(sources, picked)) Close();
+        }
+    }
+
+    /// <summary>まとめパッケージの一部だけをプロジェクトにインポートする</summary>
+    internal static class PartialImport
+    {
+        /// <param name="sources">まとめパッケージに入れるもの（一覧の順 = 上が優先）。picked はこの中から選ぶ</param>
+        public static bool Run(List<BundlerSource> sources, List<BundlerSource> picked)
+        {
             // 重なったファイルでどれを優先するかを決めるため、選んでいないものも渡す（書き出すのは選んだものだけ）
             var order = sources.Where(s => File.Exists(s.path)).Reverse().ToList();
             var gone = picked.Where(s => !File.Exists(s.path)).ToList();
@@ -2903,7 +2917,7 @@ namespace PackageBundlerTool
             {
                 EditorUtility.DisplayDialog(Txt.Tr("dlg_title"),
                     Txt.F("dlg_missing", string.Join("\n", gone.Select(s => Path.GetFileName(s.path)))), Txt.Tr("dlg_ok"));
-                return;
+                return false;
             }
             var tmp = Path.GetFullPath(Path.Combine(Application.dataPath, "../Temp/PackageBundler_Updates.unitypackage"));
             try
@@ -2919,12 +2933,12 @@ namespace PackageBundlerTool
                 Debug.LogException(e);
                 EditorUtility.ClearProgressBar();
                 EditorUtility.DisplayDialog(Txt.Tr("dlg_title"), Txt.F("dlg_build_fail", e.Message), Txt.Tr("dlg_ok"));
-                return;
+                return false;
             }
             finally { EditorUtility.ClearProgressBar(); }
             ImportLog.Begin(tmp, picked);
             AssetDatabase.ImportPackage(tmp, UnityPackageBundler.InteractiveImport);
-            Close();
+            return true;
         }
     }
 
@@ -2999,6 +3013,14 @@ namespace PackageBundlerTool
             if (renaming || (nameRow != null && nameRow.style.display == DisplayStyle.Flex)) return;
             cfg = BundlerConfigStore.Load();
             if (sourcesBox != null) RefreshAll();
+        }
+
+        // ほかの方法で入れたり消したりしたときも、「インポート」を出すかどうかを確かめ直す
+        void OnProjectChange()
+        {
+            if (cfg == null || !cfg.sources.Any(x => x.fresh)) return;
+            notInstalled.Clear();
+            if (!renaming) RefreshAll();
         }
 
         void Save() { BundlerConfigStore.Save(cfg); }
@@ -3528,17 +3550,21 @@ namespace PackageBundlerTool
                 row.Add(name);
 
                 // 見つからないファイルは「場所を選び直す」、あるファイルは「差し替え」
+                // 追加したばかりでプロジェクトに入っていないものは、一度だけ「インポート」になる
+                bool import = exists && CanImportNew(s);
                 var rep = new Button(() =>
                 {
+                    if (import) { PartialImport.Run(cfg.sources.Where(x => x.Live).ToList(), new List<BundlerSource> { s }); return; }
                     var p = PickPackage(s.path);
                     if (p != null) ResolveOne(p, real => SetSourcePath(s, real, ZipUtil.IsZip(p) ? Norm(p) : ""));
                 })
                 {
-                    text = Txt.Tr(exists ? "btn_replace" : "btn_relocate"),
-                    tooltip = Txt.Tr(exists ? "tip_replace" : "tip_relocate"),
+                    text = Txt.Tr(import ? "btn_import_one" : exists ? "btn_replace" : "btn_relocate"),
+                    tooltip = Txt.Tr(import ? "tip_import_one" : exists ? "tip_replace" : "tip_relocate"),
                 };
                 rep.AddToClassList("pop-btn-sm");
                 if (!exists) rep.AddToClassList("pop-btn-sm--warn");
+                if (import) rep.AddToClassList("pop-btn-sm--sub");
                 row.Add(rep);
 
                 var del = new Button(() => RemoveSource(idx)) { text = "×", tooltip = Txt.Tr("tip_remove") };
@@ -3565,6 +3591,44 @@ namespace PackageBundlerTool
                 sourcesBox.Add(item);
             }
 
+        }
+
+        // 追加したばかりの行が、開いているプロジェクトに入っていないか（true: 入っていない / null: 確認中・分からない）
+        readonly Dictionary<string, bool?> notInstalled = new Dictionary<string, bool?>();
+
+        bool CanImportNew(BundlerSource s)
+        {
+            if (!s.fresh || !SelectedSources().Contains(s)) return false;
+            bool? state;
+            if (notInstalled.TryGetValue(s.path, out state)) return state == true;
+            notInstalled[s.path] = null;
+            CheckNew(s);
+            return false;
+        }
+
+        async void CheckNew(BundlerSource s)
+        {
+            try
+            {
+                var list = await new UpdateCheck().Run(new List<BundlerSource> { s }, cfg.watchFolder, () => this == null);
+                if (list == null || list[0].verdict == null) return;
+                bool missing = list[0].verdict.kind == UpdateJudge.Kind.NotInstalled;
+                notInstalled[s.path] = missing;
+                if (missing) RefreshAll(); else ClearFresh(new[] { s.id });
+            }
+            catch (Exception e) { Debug.LogWarning("[PackageBundler] " + Txt.F("upd_error", e.Message)); }
+        }
+
+        /// <summary>プロジェクトに入ったので「インポート」を「差し替え」に戻す</summary>
+        internal static void ClearFresh(IEnumerable<string> ids)
+        {
+            var set = new HashSet<string>(ids);
+            var cfg = BundlerConfigStore.Load();
+            var hit = cfg.sources.Where(x => x.fresh && set.Contains(x.id)).ToList();
+            if (hit.Count == 0) return;
+            foreach (var x in hit) x.fresh = false;
+            BundlerConfigStore.Save(cfg);
+            foreach (var w in Resources.FindObjectsOfTypeAll<UnityPackageBundler>()) w.Reload();
         }
 
         void DrawStatus()
@@ -4104,7 +4168,7 @@ namespace PackageBundlerTool
             }
             else
             {
-                cfg.sources.Add(new BundlerSource { id = Guid.NewGuid().ToString("N"), path = path, origin = origin });
+                cfg.sources.Add(new BundlerSource { id = Guid.NewGuid().ToString("N"), path = path, origin = origin, fresh = true });
             }
             Save();
             CleanupExtracted();
