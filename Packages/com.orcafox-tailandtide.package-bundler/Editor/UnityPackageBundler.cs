@@ -2638,7 +2638,7 @@ namespace PackageBundlerTool
         }
 
         /// <summary>① でまとめパッケージを更新したあと。入れるものがなくても、終わったことが分かるように ② を出す</summary>
-        public static async void AfterUpdate()
+        public static async System.Threading.Tasks.Task AfterUpdate()
         {
             try
             {
@@ -2690,7 +2690,9 @@ namespace PackageBundlerTool
         }
 
         [SerializeField] List<Found> found;
-        Button yes;
+        Button yes, later;
+        VisualElement listBox, skip, bar;
+        bool saving;
 
         public static void Open(List<Found> found)
         {
@@ -2708,8 +2710,8 @@ namespace PackageBundlerTool
             if (found == null || found.Count == 0) { EditorApplication.delayCall += () => { if (this != null) Close(); }; return; }
             var root = rootVisualElement;
             NoticeUi.Setup(root, "bup_msg");
-            var list = NoticeUi.Scroll(root);
-            var card = NoticeUi.Card(list, "bup_sec");
+            listBox = NoticeUi.Scroll(root);
+            var card = NoticeUi.Card(listBox, "bup_sec");
             foreach (var x in found)
             {
                 var f = x;
@@ -2717,9 +2719,12 @@ namespace PackageBundlerTool
                     Txt.F("bup_from", VersionUtil.Label(f.from)), f.on, v => { f.on = v; UpdateButton(); });
             }
             var footer = NoticeUi.Footer(root);
-            NoticeUi.Skip(footer, v => UpdateNotice.SkipBundle(found, v));
+            skip = NoticeUi.Skip(footer, v => UpdateNotice.SkipBundle(found, v));
             yes = NoticeUi.MainButton(footer, Yes);
-            NoticeUi.Link(footer, () => { Close(); UpdateNotice.AfterLater(); }).text = Txt.Tr("upd_later");
+            bar = NoticeUi.Bar(footer);
+            NoticeUi.AddBarText(bar, new Label(Txt.Tr("job_save")));
+            // 保存中に閉じても、保存は裏で続いて、終わったら ② が出る
+            later = NoticeUi.Link(footer, () => { Close(); if (!saving) UpdateNotice.AfterLater(); });
             UpdateButton();
         }
 
@@ -2728,13 +2733,34 @@ namespace PackageBundlerTool
             int n = found.Count(x => x.on);
             yes.text = Txt.F("bup_yes", n);
             yes.SetEnabled(n > 0);
+            yes.style.display = saving ? DisplayStyle.None : DisplayStyle.Flex;
+            bar.style.display = saving ? DisplayStyle.Flex : DisplayStyle.None;
+            skip.style.display = saving ? DisplayStyle.None : DisplayStyle.Flex;
+            listBox.SetEnabled(!saving);
+            later.text = Txt.Tr(saving ? "upd_close" : "upd_later");
         }
 
+        void Update()
+        {
+            if (saving && bar != null && BundleJob.Running) bar[0].style.width = Length.Percent(BundleJob.Value * 100);
+        }
+
+        // 終わるまで閉じずに進み具合を出し、終わったら ② に切り替える
         async void Yes()
         {
             var picked = found.Where(x => x.on).ToList();
-            Close();
-            if (await UnityPackageBundler.UpdateBundle(picked)) UpdateNotice.AfterUpdate();
+            saving = true;
+            UpdateButton();
+            bool ok = await UnityPackageBundler.UpdateBundle(picked);
+            if (ok)
+            {
+                if (this != null) bar[0].style.width = Length.Percent(100);
+                await UpdateNotice.AfterUpdate();
+                if (this != null) Close();
+                return;
+            }
+            saving = false;
+            if (this != null) UpdateButton();
         }
     }
 
@@ -2848,6 +2874,25 @@ namespace PackageBundlerTool
             b.AddToClassList("pop-btn");
             footer.Add(b);
             return b;
+        }
+
+        /// <summary>ボタンの場所に出す進み具合のバー。bar[0] の幅を変えて進める</summary>
+        public static VisualElement Bar(VisualElement parent)
+        {
+            var bar = new VisualElement();
+            bar.AddToClassList("pop-job-bar");
+            bar.style.display = DisplayStyle.None;
+            var fill = new VisualElement();
+            fill.AddToClassList("pop-job-fill");
+            bar.Add(fill);
+            parent.Add(bar);
+            return bar;
+        }
+
+        public static void AddBarText(VisualElement bar, Label text)
+        {
+            text.AddToClassList("pop-job-text");
+            bar.Add(text);
         }
 
         public static Button Link(VisualElement footer, Action onClick)
@@ -3658,16 +3703,8 @@ namespace PackageBundlerTool
 
         VisualElement NewBar(VisualElement parent, string key)
         {
-            var bar = new VisualElement();
-            bar.AddToClassList("pop-job-bar");
-            bar.style.display = DisplayStyle.None;
-            var fill = new VisualElement();
-            fill.AddToClassList("pop-job-fill");
-            bar.Add(fill);
-            var text = l10n.Text(new Label(), key);
-            text.AddToClassList("pop-job-text");
-            bar.Add(text);
-            parent.Add(bar);
+            var bar = NoticeUi.Bar(parent);
+            NoticeUi.AddBarText(bar, l10n.Text(new Label(), key));
             return bar;
         }
 
