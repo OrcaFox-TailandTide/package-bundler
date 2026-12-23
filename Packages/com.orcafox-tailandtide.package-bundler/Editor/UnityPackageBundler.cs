@@ -30,8 +30,22 @@ namespace PackageBundlerTool
 
         public static PopLang Current
         {
-            get { return (PopLang)EditorPrefs.GetInt(PrefKey, (int)PopLang.Ja); }
-            set { EditorPrefs.SetInt(PrefKey, (int)value); }
+            get
+            {
+                // EditorPrefs は裏の処理からは読めないので、最後に読んだ値を使う
+                if (System.Threading.Thread.CurrentThread.ManagedThreadId == mainThread) last = (PopLang)EditorPrefs.GetInt(PrefKey, (int)PopLang.Ja);
+                return last;
+            }
+            set { EditorPrefs.SetInt(PrefKey, (int)value); last = value; }
+        }
+        static int mainThread;
+        static volatile PopLang last = PopLang.Ja;
+
+        [InitializeOnLoadMethod]
+        static void Init()
+        {
+            mainThread = System.Threading.Thread.CurrentThread.ManagedThreadId;
+            last = Current;
         }
 
         readonly Dictionary<string, string[]> table;
@@ -99,6 +113,9 @@ namespace PackageBundlerTool
             ["tip_remove"]     = new[] { "一覧から外す", "Remove from the list" },
             ["btn_build_new"]  = new[] { "まとめパッケージを作成", "Build bundle" },
             ["btn_build_save"] = new[] { "変更を保存", "Save changes" },
+            ["job_save"]       = new[] { "裏で保存しています… {0}%", "Saving in the background… {0}%" },
+            ["job_import"]     = new[] { "裏で準備しています… {0}%", "Preparing in the background… {0}%" },
+            ["tip_job"]        = new[] { "終わるまで、Unity はそのまま使えます", "You can keep using Unity until this finishes" },
             ["btn_build_done"] = new[] { "保存済み", "Saved" },
             ["tip_drag"]       = new[] { "ドラッグで並べ替え", "Drag to reorder" },
             ["btn_undo_remove"] = new[] { "元に戻す", "Undo" },
@@ -869,6 +886,7 @@ namespace PackageBundlerTool
         /// <summary>取り出したファイルのうち、もう一覧にないものを消す。</summary>
         public static void Cleanup(IEnumerable<string> inUse)
         {
+            if (BundleJob.Running) return;   // 裏で読んでいるファイルを消さない（終わったあとに片付ける）
             try
             {
                 if (!Directory.Exists(ExtractRoot)) return;
@@ -888,6 +906,57 @@ namespace PackageBundlerTool
         {
             var real = IsRef(p) ? ZipOf(p) : p;
             return File.Exists(real) ? File.GetLastWriteTimeUtc(real) : DateTime.MinValue;
+        }
+    }
+
+    // ================================================================== 裏での書き出し
+    /// <summary>
+    /// パッケージの書き出しを裏で行う（同時に 1 つだけ）。その間も Unity は使える。
+    /// スクリプトの再コンパイルが入ると裏の処理が消えるので、終わるまで待ってもらう。
+    /// </summary>
+    [InitializeOnLoad]
+    internal static class BundleJob
+    {
+        public static bool Running { get; private set; }
+        public static string Key { get; private set; }   // 何をしているか（ボタンに出す文字）
+        static volatile float value;
+        static volatile bool cancel;
+
+        static BundleJob()
+        {
+            // 再生ボタンなどで、待たずに読み込み直されるとき。書きかけは捨てる（元のファイルはそのまま残る）
+            AssemblyReloadEvents.beforeAssemblyReload += () =>
+            {
+                if (!Running) return;
+                cancel = true;
+                EditorApplication.UnlockReloadAssemblies();
+            };
+        }
+
+        public static string Label { get { return Txt.F(Key, Mathf.FloorToInt(value * 100)); } }
+
+        public static void Report(string msg, float p)
+        {
+            if (cancel) throw new OperationCanceledException();
+            value = p;
+        }
+
+        /// <summary>メインのスレッドで呼ぶ。work は裏で動くので、Unity の機能は使えない</summary>
+        public static async System.Threading.Tasks.Task<string> Run(string key, Func<string> work)
+        {
+            Running = true; Key = key; value = 0; cancel = false;
+            int id = Progress.Start("Package Bundler");
+            EditorApplication.CallbackFunction tick = () => Progress.Report(id, value);
+            EditorApplication.update += tick;
+            EditorApplication.LockReloadAssemblies();
+            try { return await System.Threading.Tasks.Task.Run(work); }
+            finally
+            {
+                EditorApplication.UnlockReloadAssemblies();
+                EditorApplication.update -= tick;
+                Progress.Remove(id);
+                Running = false;
+            }
         }
     }
 
@@ -2529,6 +2598,19 @@ namespace PackageBundlerTool
             catch (Exception e) { Debug.LogWarning("[PackageBundler] " + Txt.F("upd_error", e.Message)); }
         }
 
+        /// <summary>① でまとめパッケージを更新したあと。入れるものがなくても、終わったことが分かるように ② を出す</summary>
+        public static async void AfterUpdate()
+        {
+            try
+            {
+                var cfg = BundlerConfigStore.Load();
+                string preset;
+                var sources = UnityPackageBundler.PresetSources(cfg, out preset);
+                UpdateImportWindow.Open(sources, preset, cfg.watchFolder, await new UpdateCheck().Run(sources, cfg.watchFolder, () => false));
+            }
+            catch (Exception e) { Debug.LogWarning("[PackageBundler] " + Txt.F("upd_error", e.Message)); }
+        }
+
         static async System.Threading.Tasks.Task CheckProject()
         {
             var cfg = BundlerConfigStore.Load();
@@ -2610,15 +2692,11 @@ namespace PackageBundlerTool
             yes.SetEnabled(n > 0);
         }
 
-        void Yes()
+        async void Yes()
         {
             var picked = found.Where(x => x.on).ToList();
-            BundlerConfig cfg;
-            if (!UnityPackageBundler.UpdateBundle(picked, out cfg)) return;
             Close();
-            string preset;
-            var sources = UnityPackageBundler.PresetSources(cfg, out preset);
-            UpdateImportWindow.Open(sources, preset, cfg.watchFolder);
+            if (await UnityPackageBundler.UpdateBundle(picked)) UpdateNotice.AfterUpdate();
         }
     }
 
@@ -3282,7 +3360,7 @@ namespace PackageBundlerTool
             footer.AddToClassList("pop-footer");
 
 
-            buildButton = new Button(() => DoBuild());
+            buildButton = new Button(async () => await DoBuild());
             buildButton.AddToClassList("pop-btn");
             footer.Add(buildButton);
 
@@ -3682,6 +3760,13 @@ namespace PackageBundlerTool
             buildButton.SetEnabled(canBuild && !upToDate);
             buildButton.EnableInClassList("pop-btn--done", upToDate);
             buildButton.tooltip = string.IsNullOrEmpty(cfg.outputPath) ? Txt.Tr("st_no_output") : "";
+            if (BundleJob.Running)
+            {
+                buildButton.SetEnabled(false);
+                buildButton.EnableInClassList("pop-btn--done", false);
+                buildButton.tooltip = Txt.Tr("tip_job");
+            }
+            DrawJob();
             revealButton.style.display = File.Exists(cfg.outputPath) ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
@@ -3748,7 +3833,15 @@ namespace PackageBundlerTool
             int count = SelectedSources().Count;
             importCountLabel.text = Txt.F("import_count", cfg.sources.Count(x => x.Live), count);
             importButton.text = Txt.F("btn_import", preset == null ? Txt.Tr("preset_all") : preset.name, count);
-            importButton.SetEnabled(count > 0 && !string.IsNullOrEmpty(cfg.outputPath));
+            importButton.SetEnabled(count > 0 && !string.IsNullOrEmpty(cfg.outputPath) && !BundleJob.Running);
+            DrawJob();
+        }
+
+        /// <summary>裏で書き出している間は、押したボタンに進み具合を出す</summary>
+        void DrawJob()
+        {
+            if (!BundleJob.Running || buildButton == null || importButton == null) return;
+            (BundleJob.Key == "job_save" ? buildButton : importButton).text = BundleJob.Label;
         }
 
         List<BundlerSource> SelectedSources()
@@ -4213,8 +4306,9 @@ namespace PackageBundlerTool
             RefreshAll();
         }
 
-        bool DoBuild()
+        async System.Threading.Tasks.Task<bool> DoBuild()
         {
+            if (BundleJob.Running) return false;
             // 中身は保存済みと同じで、外した行を片付けるだけなら作り直さない
             bool built = !string.IsNullOrEmpty(cfg.outputPath) && File.Exists(cfg.outputPath);
             if ((built && cfg.lastBuildSignature == Signature()) || !cfg.sources.Any(x => x.Live))
@@ -4227,72 +4321,85 @@ namespace PackageBundlerTool
 
             // 上にあるほど優先 = 合成では最後に重ねる
             var srcs = cfg.sources.Where(s => s.Live).Select(s => s.path).Reverse().ToList();
-            bool ok = BuildTo(srcs, cfg.outputPath, true);
-            if (ok) PurgeRemoved();
-            RefreshAll();
-            if (ok) ShowBadge();
-            return ok;
+            // 保存している間に一覧が変わることがあるので、始めたときの内容で記録する（変わっていれば「変更を保存」に戻る）
+            string outPath = cfg.outputPath, signature = Signature();
+            var removed = new HashSet<string>(cfg.sources.Where(x => x.removed).Select(x => x.id));
+            var log = await BuildTo(cfg, srcs, outPath, "job_save");
+            if (log == null) return false;
+            Record(log, signature, outPath, removed, null);
+            if (this != null) ShowBadge();
+            return true;
         }
 
-        /// <summary>srcs を合成して outPath に書き出す。record=true のときは「まとめ」として状態を記録。</summary>
-        bool BuildTo(List<string> srcs, string outPath, bool record) { return BuildTo(cfg, srcs, outPath, record); }
-
-        static bool BuildTo(BundlerConfig cfg, List<string> srcs, string outPath, bool record)
+        /// <summary>保存できたことを記録する。保存している間に変わったところは残す</summary>
+        static void Record(string log, string signature, string outPath, HashSet<string> removed, Action<BundlerConfig> change)
         {
-            if (srcs.Count == 0) return false;
+            var cfg = BundlerConfigStore.Load();
+            if (change != null) change(cfg);
+            cfg.lastBuildLog = log;
+            if (SamePath(cfg.outputPath, outPath)) cfg.lastBuildSignature = signature;
+            var gone = new HashSet<string>(cfg.sources.Where(x => x.removed && removed.Contains(x.id)).Select(x => x.id));
+            cfg.sources.RemoveAll(x => gone.Contains(x.id));
+            foreach (var p in cfg.presets) p.off.RemoveAll(id => gone.Contains(id));
+            BundlerConfigStore.Save(cfg);
+            ZipUtil.Cleanup(cfg.sources.Select(x => x.path));
+            ReloadAll();
+        }
 
-            var missing = srcs.Where(p => !File.Exists(p)).ToList();
-            if (missing.Count > 0)
+        /// <summary>srcs を合成して、裏で outPath に書き出す。結果のログを返す（できなかったら知らせて null）</summary>
+        /// <param name="key">ボタンに出す文字（job_…）</param>
+        /// <param name="prepare">書き出す前に裏で行うこと（zip から取り出して srcs を置き換えるなど）</param>
+        static async System.Threading.Tasks.Task<string> BuildTo(BundlerConfig cfg, List<string> srcs, string outPath, string key, Action prepare = null)
+        {
+            if (srcs.Count == 0 || BundleJob.Running) return null;
+
+            var files = srcs.Where(p => !ZipUtil.IsRef(p)).ToList();
+            var missing = files.Where(p => !File.Exists(p)).ToList();
+            string problem = missing.Count > 0 ? Txt.F("dlg_missing", string.Join("\n", missing.Select(Path.GetFileName).ToArray()))
+                : string.IsNullOrEmpty(outPath) ? Txt.Tr("st_no_output")
+                : files.Any(p => SamePath(p, outPath)) ? Txt.Tr("dlg_out_in_list") : null;
+            if (problem != null)
             {
-                EditorUtility.DisplayDialog(Txt.Tr("dlg_title"),
-                    Txt.F("dlg_missing", string.Join("\n", missing.Select(Path.GetFileName).ToArray())), Txt.Tr("dlg_ok"));
-                return false;
-            }
-            if (string.IsNullOrEmpty(outPath))
-            {
-                EditorUtility.DisplayDialog(Txt.Tr("dlg_title"), Txt.Tr("st_no_output"), Txt.Tr("dlg_ok"));
-                return false;
-            }
-            string outFull = Norm(outPath);
-            if (srcs.Any(p => SamePath(p, outFull)))
-            {
-                EditorUtility.DisplayDialog(Txt.Tr("dlg_title"), Txt.Tr("dlg_out_in_list"), Txt.Tr("dlg_ok"));
-                return false;
+                EditorUtility.DisplayDialog(Txt.Tr("dlg_title"), problem, Txt.Tr("dlg_ok"));
+                return null;
             }
 
             try
             {
+                string outFull = Norm(outPath);
                 Directory.CreateDirectory(Path.GetDirectoryName(outFull));
                 var extras = cfg.includeSelf && !InstalledAsPackage ? GetSelfAssets() : null;
-                var log = Bundler.Build(srcs, outFull, extras,
-                    (msg, p) => EditorUtility.DisplayProgressBar(Txt.Tr("dlg_title"), msg, p));
-                if (record)
+                var job = BundleJob.Run(key, () =>
                 {
-                    cfg.lastBuildLog = log;
-                    cfg.lastBuildSignature = Signature(cfg);
-                    BundlerConfigStore.Save(cfg);
-                }
+                    if (prepare != null) prepare();
+                    return Bundler.Build(srcs, outFull, extras, BundleJob.Report);
+                });
+                RefreshButtons();
+                var log = await job;
                 Debug.Log("[PackageBundler]\n" + log);
-                return true;
+                return log;
             }
             catch (Exception e)
             {
-                if (record)
-                {
-                    cfg.lastBuildLog = Txt.F("log_failed", e.Message);
-                    BundlerConfigStore.Save(cfg);
-                }
+                var now = BundlerConfigStore.Load();
+                now.lastBuildLog = Txt.F("log_failed", e.Message);
+                BundlerConfigStore.Save(now);
                 Debug.LogException(e);
                 EditorUtility.DisplayDialog(Txt.Tr("dlg_title"), Txt.F("dlg_build_fail", e.Message), Txt.Tr("dlg_ok"));
-                return false;
-            }
-            finally
-            {
-                EditorUtility.ClearProgressBar();
+                ReloadAll();
+                return null;
             }
         }
 
-        void ImportToProject()
+        static void ReloadAll() { foreach (var w in Resources.FindObjectsOfTypeAll<UnityPackageBundler>()) w.Reload(); }
+
+        static void RefreshButtons()
+        {
+            foreach (var w in Resources.FindObjectsOfTypeAll<UnityPackageBundler>())
+                if (w.sourcesBox != null) { w.DrawStatus(); w.UpdateImportButton(); }
+        }
+
+        async void ImportToProject()
         {
             var enabledSources = cfg.sources.Where(s => s.Live).ToList();
             var selected = SelectedSources();
@@ -4302,7 +4409,9 @@ namespace PackageBundlerTool
             {
                 // 一部だけ: 選んだものだけで一時パッケージを作ってインポート
                 var tmp = Path.GetFullPath(Path.Combine(Application.dataPath, "../Temp/PackageBundler_Selected.unitypackage"));
-                if (!BuildTo(selected.Select(s => s.path).Reverse().ToList(), tmp, false)) return;
+                var built = await BuildTo(cfg, selected.Select(s => s.path).Reverse().ToList(), tmp, "job_import");
+                RefreshButtons();
+                if (built == null) return;
                 ImportLog.Begin(tmp, selected);
                 AssetDatabase.ImportPackage(tmp, interactiveImport);
                 return;
@@ -4316,7 +4425,7 @@ namespace PackageBundlerTool
                     Txt.Tr("dlg_btn_rebuild"), Txt.Tr("dlg_cancel"),
                     File.Exists(cfg.outputPath) ? Txt.Tr("dlg_btn_anyway") : "");
                 if (r == 1) return;
-                if (r == 0 && !DoBuild()) return;
+                if (r == 0 && !await DoBuild()) return;
             }
             if (!File.Exists(cfg.outputPath)) return;
             // 「このままインポート」で古いまとめを入れたときは、今の一覧の版が入ったわけではないので記録しない
@@ -4453,33 +4562,47 @@ namespace PackageBundlerTool
                 .Select(x => new BundleUpdateWindow.Found { id = x.id, from = x.path, to = newer[x.path] }).ToList();
         }
 
-        /// <summary>選んだ更新版に差し替えて、まとめパッケージを作り直す。失敗したら元に戻す</summary>
-        internal static bool UpdateBundle(List<BundleUpdateWindow.Found> picked, out BundlerConfig cfg)
+        /// <summary>選んだ更新版に差し替えて、まとめパッケージを裏で作り直す。一覧を書き換えるのは、うまくいったあと</summary>
+        internal static async System.Threading.Tasks.Task<bool> UpdateBundle(List<BundleUpdateWindow.Found> picked)
         {
-            cfg = BundlerConfigStore.Load();
-            var before = new List<Action>();
-            foreach (var f in picked)
+            while (BundleJob.Running) await System.Threading.Tasks.Task.Delay(300);
+            var cfg = BundlerConfigStore.Load();
+            // お知らせを出している間に一覧が変わっていたら、その行には触らない
+            picked = picked.Where(f => cfg.sources.Any(x => x.id == f.id && x.Live && SamePath(x.path, f.from))).ToList();
+            if (picked.Count == 0) return true;
+
+            string outPath = cfg.outputPath;
+            var removed = new HashSet<string>(cfg.sources.Where(x => x.removed).Select(x => x.id));
+            var live = cfg.sources.Where(x => x.Live).Reverse().ToList();
+            var srcs = live.Select(x => { var f = picked.FirstOrDefault(y => y.id == x.id); return f != null ? f.to : x.path; }).ToList();
+            var log = await BuildTo(cfg, srcs, outPath, "job_save", () =>
             {
-                // お知らせを出している間に一覧が変わっていたら、その行には触らない
-                var s = cfg.sources.FirstOrDefault(x => x.id == f.id && x.Live && SamePath(x.path, f.from));
-                string real = f.to;
-                if (s == null) continue;
-                if (ZipUtil.IsRef(f.to) && !TryExtract(f.to, out real)) { foreach (var undo in before) undo(); return false; }
-                KeepVersion(s);
-                string oldPath = s.path, oldOrigin = s.origin;
-                before.Add(() => { s.path = oldPath; s.origin = oldOrigin; });
-                s.path = Norm(real);
-                s.origin = ZipUtil.IsRef(f.to) ? ZipUtil.ZipOf(f.to) : "";
-            }
-            var srcs = cfg.sources.Where(x => x.Live).Select(x => x.path).Reverse().ToList();
-            // 差し替えるものが残っていなければ、作り直さずに次（プロジェクトとの比較）へ進む
-            if (before.Count == 0) return true;
-            bool ok = BuildTo(cfg, srcs, cfg.outputPath, true);
-            if (!ok) foreach (var undo in before) undo();
-            BundlerConfigStore.Save(cfg);
-            if (ok) ZipUtil.Cleanup(cfg.sources.Select(x => x.path));
-            foreach (var w in Resources.FindObjectsOfTypeAll<UnityPackageBundler>()) w.Reload();
-            return ok;
+                foreach (var f in picked)
+                {
+                    // 前の版の中身を覚えておく（プロジェクトに入っている版を見分けるため）
+                    try { if (File.Exists(f.from) && !VersionStore.Has(f.id, f.from)) VersionStore.Remember(f.id, f.from); }
+                    catch (Exception) { /* 覚えられなくても差し替えはできる */ }
+                    if (!ZipUtil.IsRef(f.to)) continue;
+                    int i = live.FindIndex(x => x.id == f.id);
+                    try { srcs[i] = Norm(ZipUtil.Extract(f.to)); }
+                    catch (Exception e) { throw new IOException(Txt.F("zip_fail", Path.GetFileName(ZipUtil.ZipOf(f.to)), e.Message), e); }
+                }
+            });
+            if (log == null) return false;
+
+            Action<BundlerConfig> replace = c =>
+            {
+                foreach (var f in picked)
+                {
+                    var s = c.sources.FirstOrDefault(x => x.id == f.id && SamePath(x.path, f.from));
+                    if (s == null) continue;
+                    s.path = srcs[live.FindIndex(x => x.id == f.id)];
+                    s.origin = ZipUtil.IsRef(f.to) ? ZipUtil.ZipOf(f.to) : "";
+                }
+            };
+            replace(cfg);
+            Record(log, Signature(cfg), outPath, removed, replace);
+            return true;
         }
 
         void Reload()
@@ -4532,6 +4655,7 @@ namespace PackageBundlerTool
         void PollScan()
         {
             UpdateScanOverlay();
+            DrawJob();
             Dictionary<string, string> res;
             bool again;
             lock (scanLock)
