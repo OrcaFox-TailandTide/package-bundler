@@ -325,11 +325,13 @@ namespace PackageBundlerTool
 
         public static BundlerConfig Load()
         {
+            // 読めないときは 1 つ前の内容を使う（一覧が空になって、そのまま上書きされるのを防ぐ）
+            foreach (var path in new[] { ConfigPath, ConfigPath + ".bak" })
             try
             {
-                if (File.Exists(ConfigPath))
+                if (File.Exists(path))
                 {
-                    var c = JsonUtility.FromJson<BundlerConfig>(File.ReadAllText(ConfigPath, Encoding.UTF8));
+                    var c = JsonUtility.FromJson<BundlerConfig>(File.ReadAllText(path, Encoding.UTF8));
                     if (c != null)
                     {
                         if (c.sources == null) c.sources = new List<BundlerSource>();
@@ -364,13 +366,124 @@ namespace PackageBundlerTool
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(ConfigPath));
-                File.WriteAllText(ConfigPath, JsonUtility.ToJson(c, true), Encoding.UTF8);
+                var tmp = ConfigPath + ".tmp";
+                File.WriteAllText(tmp, JsonUtility.ToJson(c, true), Encoding.UTF8);
+                SafeFile.Replace(tmp, ConfigPath, ConfigPath + ".bak");
             }
             catch (Exception e)
             {
                 Debug.LogWarning("[PackageBundler] " + Txt.F("warn_cfg_save", e.Message));
             }
         }
+    }
+
+    internal static class SafeFile
+    {
+        /// <summary>書き終えた tmp を path に入れ替える。途中で落ちても、前のファイルか新しいファイルのどちらかが残る</summary>
+        public static void Replace(string tmp, string path, string backup = null)
+        {
+            if (!File.Exists(path)) { File.Move(tmp, path); return; }
+            try { File.Replace(tmp, path, backup); }
+            catch (PlatformNotSupportedException) { File.Delete(path); File.Move(tmp, path); }
+        }
+    }
+
+    // ================================================================== 圧縮しない gzip
+    /// <summary>
+    /// すぐ読み込んで捨てる一時ファイル用。Unity の GZipStream は「圧縮しない」を指定しても圧縮して遅いので、自分で書く。
+    /// 形式は普通の gzip（deflate の無圧縮ブロック）。
+    /// </summary>
+    internal class StoredGzipStream : Stream
+    {
+        readonly Stream s;
+        readonly byte[] buf = new byte[65535];
+        int used;
+        uint crc = 0xFFFFFFFF, length;
+        bool closed;
+        static readonly uint[][] table = MakeTable();
+
+        public StoredGzipStream(Stream s)
+        {
+            this.s = s;
+            var name = Encoding.ASCII.GetBytes("archtemp.tar");   // Unity が書き出すものと同じ名前
+            s.Write(new byte[] { 0x1f, 0x8b, 8, 8, 0, 0, 0, 0, 0, 0 }, 0, 10);
+            s.Write(name, 0, name.Length);
+            s.WriteByte(0);
+        }
+
+        static uint[][] MakeTable()
+        {
+            var t = new uint[8][];
+            for (int k = 0; k < 8; k++) t[k] = new uint[256];
+            for (uint i = 0; i < 256; i++)
+            {
+                uint c = i;
+                for (int k = 0; k < 8; k++) c = (c & 1) != 0 ? 0xEDB88320 ^ (c >> 1) : c >> 1;
+                t[0][i] = c;
+            }
+            for (int k = 1; k < 8; k++)
+                for (int i = 0; i < 256; i++) t[k][i] = (t[k - 1][i] >> 8) ^ t[0][t[k - 1][i] & 255];
+            return t;
+        }
+
+        void AddCrc(byte[] b, int i, int n)
+        {
+            uint c = crc;
+            uint[] t0 = table[0], t1 = table[1], t2 = table[2], t3 = table[3], t4 = table[4], t5 = table[5], t6 = table[6], t7 = table[7];
+            for (; n >= 8; n -= 8, i += 8)
+            {
+                c ^= (uint)(b[i] | b[i + 1] << 8 | b[i + 2] << 16 | b[i + 3] << 24);
+                c = t7[c & 255] ^ t6[(c >> 8) & 255] ^ t5[(c >> 16) & 255] ^ t4[c >> 24]
+                    ^ t3[b[i + 4]] ^ t2[b[i + 5]] ^ t1[b[i + 6]] ^ t0[b[i + 7]];
+            }
+            for (; n > 0; n--, i++) c = t0[(c ^ b[i]) & 255] ^ (c >> 8);
+            crc = c;
+        }
+
+        void Block(bool last)
+        {
+            s.WriteByte((byte)(last ? 1 : 0));
+            s.WriteByte((byte)used); s.WriteByte((byte)(used >> 8));
+            s.WriteByte((byte)~used); s.WriteByte((byte)(~used >> 8));
+            s.Write(buf, 0, used);
+            used = 0;
+        }
+
+        public override void Write(byte[] b, int offset, int count)
+        {
+            AddCrc(b, offset, count);
+            length += (uint)count;
+            while (count > 0)
+            {
+                if (used == buf.Length) Block(false);
+                int n = Math.Min(count, buf.Length - used);
+                Buffer.BlockCopy(b, offset, buf, used, n);
+                used += n; offset += n; count -= n;
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && !closed)
+            {
+                closed = true;
+                Block(true);
+                s.Write(BitConverter.GetBytes(~crc), 0, 4);
+                s.Write(BitConverter.GetBytes(length), 0, 4);
+                s.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+
+        public override bool CanRead { get { return false; } }
+        public override bool CanSeek { get { return false; } }
+        public override bool CanWrite { get { return true; } }
+        public override long Length { get { throw new NotSupportedException(); } }
+        public override long Position { get { throw new NotSupportedException(); } set { throw new NotSupportedException(); } }
+        public override void Flush() { }
+        public override int Read(byte[] b, int offset, int count) { throw new NotSupportedException(); }
+        public override long Seek(long offset, SeekOrigin origin) { throw new NotSupportedException(); }
+        public override void SetLength(long value) { throw new NotSupportedException(); }
     }
 
     // ================================================================== tar 読み込み
@@ -626,11 +739,24 @@ namespace PackageBundlerTool
             return (nl >= 0 ? s.Substring(0, nl) : s).Trim();
         }
 
+        /// <summary>gzip の中の名前が Unity の書き出すものと違うと、インポートしても無反応になる（名前なしは読める）</summary>
+        public static bool UnityCanRead(string path)
+        {
+            using (var f = File.OpenRead(path))
+            {
+                var h = new byte[23];
+                int n = f.Read(h, 0, h.Length);
+                if (n < h.Length || h[0] != 0x1f || h[1] != 0x8b || (h[3] & 8) == 0 || (h[3] & 4) != 0) return true;
+                return Encoding.ASCII.GetString(h, 10, 13) == "archtemp.tar\0";
+            }
+        }
+
         /// <summary>sources を順に合成して outputPath に書き出す。後ろのものほど優先。結果ログを返す。</summary>
-        /// <param name="only">指定すると、この番号の sources に入っているものだけを書き出す（すぐ読み込んで捨てる一時ファイルなので、圧縮しない）</param>
+        /// <param name="only">指定すると、この番号の sources に入っているものだけを書き出す</param>
         /// <param name="skip">書き出さないもの</param>
+        /// <param name="temporary">すぐ読み込んで捨てる一時ファイル。圧縮しないで速く書く</param>
         public static string Build(IList<string> sources, string outputPath, IList<ExtraAsset> extras, Action<string, float> progress,
-            HashSet<int> only = null, HashSet<string> skip = null)
+            HashSet<int> only = null, HashSet<string> skip = null, bool temporary = false)
         {
             int n = sources.Count;
             var winner = new Dictionary<string, int>();
@@ -718,7 +844,7 @@ namespace PackageBundlerTool
             try
             {
                 using (var fs = File.Create(tmp))
-                using (var gz = new GZipStream(fs, only != null ? System.IO.Compression.CompressionLevel.NoCompression : System.IO.Compression.CompressionLevel.Optimal))
+                using (var gz = temporary ? (Stream)new StoredGzipStream(fs) : new GZipStream(fs, System.IO.Compression.CompressionLevel.Optimal))
                 {
                     var written = new HashSet<string>();
                     var used = new HashSet<int>(winner.Values);
@@ -762,8 +888,7 @@ namespace PackageBundlerTool
                     TarWriter.Finish(gz);
                 }
 
-                if (File.Exists(outputPath)) File.Delete(outputPath);
-                File.Move(tmp, outputPath);
+                SafeFile.Replace(tmp, outputPath);
             }
             finally
             {
@@ -874,19 +999,45 @@ namespace PackageBundlerTool
         {
             string zip = ZipOf(zipRef), entryName = EntryOf(zipRef);
             var dir = Path.Combine(ExtractRoot, Safe(Path.GetFileNameWithoutExtension(zip)));
-            Directory.CreateDirectory(dir);
-            var dst = Path.Combine(dir, Safe(Path.GetFileName(entryName.Replace('\\', '/'))));
+            string name = Path.GetFileName(entryName.Replace('\\', '/')), dst;
             using (var fs = File.OpenRead(zip))
             using (var za = Open(fs))
             {
                 var e = za.Entries.FirstOrDefault(x => x.FullName == entryName);
                 if (e == null) throw new FileNotFoundException(entryName);
+                // 同じ zip に同じ名前のものがほかにもあれば、zip の中のフォルダ名で分ける
+                if (za.Entries.Count(x => string.Equals(Path.GetFileName(x.FullName.Replace('\\', '/')), name, StringComparison.OrdinalIgnoreCase)
+                    && !x.FullName.StartsWith("__MACOSX/", StringComparison.OrdinalIgnoreCase)) > 1)
+                    dir = Path.Combine(dir, SubDir(entryName));
+                // 同じ名前の別の zip から取り出したものが残っていれば、上書きしないで別の場所に置く
+                var time = File.GetLastWriteTimeUtc(zip);
+                var baseDir = dir;
+                for (int i = 2; ; i++)
+                {
+                    dst = Path.Combine(dir, Safe(name));
+                    var old = new FileInfo(dst);
+                    if (!old.Exists || (old.Length == e.Length && Math.Abs((old.LastWriteTimeUtc - time).TotalSeconds) < 3)) break;
+                    dir = baseDir + " (" + i + ")";
+                }
+                Directory.CreateDirectory(dir);
                 using (var src = e.Open())
                 using (var outFs = File.Create(dst))
                     src.CopyTo(outFs);
             }
             File.SetLastWriteTimeUtc(dst, File.GetLastWriteTimeUtc(zip));
             return dst;
+        }
+
+        /// <summary>zip の中のフォルダを 1 つの短い名前にする（長いと Windows で開けないので、末尾だけ残して番号で区別する）</summary>
+        static string SubDir(string entryName)
+        {
+            var inner = entryName.Replace('\\', '/');
+            inner = inner.Substring(0, Math.Max(0, inner.LastIndexOf('/')));
+            uint h = 2166136261;
+            foreach (var c in inner) h = unchecked((h ^ c) * 16777619);
+            var tail = Safe(inner.Replace('/', '_'));
+            if (tail.Length > 40) tail = tail.Substring(tail.Length - 40);
+            return (tail.Trim() + "_" + h.ToString("x8")).TrimStart('_');
         }
 
         public static string Safe(string name)
@@ -921,7 +1072,7 @@ namespace PackageBundlerTool
                 }), StringComparer.OrdinalIgnoreCase);
                 foreach (var f in Directory.GetFiles(ExtractRoot, "*.unitypackage", SearchOption.AllDirectories))
                     if (!keep.Contains(Path.GetFullPath(f))) File.Delete(f);
-                foreach (var d in Directory.GetDirectories(ExtractRoot))
+                foreach (var d in Directory.GetDirectories(ExtractRoot, "*", SearchOption.AllDirectories).OrderByDescending(x => x.Length))
                     if (!Directory.EnumerateFileSystemEntries(d).Any()) Directory.Delete(d);
             }
             catch (Exception) { /* 消せなくても動作には影響しない */ }
@@ -1308,6 +1459,22 @@ namespace PackageBundlerTool
 
         /// <summary>保存しないで読む（書き出したばかりの一時ファイル用）</summary>
         public static Cand ReadOnce(string path) { return Read(path); }
+
+        /// <summary>
+        /// 2 つのパッケージで同じファイル（GUID）がどれだけあるか（少ない方に対する割合）。
+        /// 名前が似ているだけの別の商品（Hair01 と Hair02 など）を、更新版と間違えないために使う。読めなければ 0
+        /// </summary>
+        public static float Overlap(string a, string b)
+        {
+            try
+            {
+                var x = new HashSet<Guid>(Get(a).guids);
+                var y = new HashSet<Guid>(Get(b).guids);
+                return x.Count == 0 || y.Count == 0 ? 0 : (float)x.Count(y.Contains) / Math.Min(x.Count, y.Count);
+            }
+            catch (Exception) { return 0; }
+        }
+        public const float SameTool = 0.5f;
 
         public static Dictionary<Guid, ulong> ToMap(Cand c)
         {
@@ -2307,6 +2474,7 @@ namespace PackageBundlerTool
         {
             public Kind kind;
             public string from;                  // 入っていた版（分かったとき）
+            public bool vcc;                     // VCC で入れてある（Packages/）
             public int modified;                 // どの版とも違うファイル（ユーザーやツールが書き換えたもの）
         }
 
@@ -2389,6 +2557,7 @@ namespace PackageBundlerTool
         {
             public BundlerSource src;
             public Dictionary<Guid, ulong> map;       // このパッケージから入るファイル
+            public HashSet<Guid> all;                 // このパッケージのファイル全部
             public HashSet<Guid> own;                 // ほかのパッケージと重ならないファイル（入っているかの判断に使う）
             public List<UpdateJudge.Known> known = new List<UpdateJudge.Known>();
             public UpdateJudge.Verdict verdict;
@@ -2470,6 +2639,7 @@ namespace PackageBundlerTool
                 foreach (var g in it.map.Keys) { int c; count.TryGetValue(g, out c); count[g] = c + 1; }
             foreach (var it in list.Where(x => x.map != null))
             {
+                it.all = new HashSet<Guid>(it.map.Keys);
                 it.own = new HashSet<Guid>(it.map.Keys.Where(g => count[g] == 1));
                 it.map = it.map.Where(kv => taken.Add(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value);
             }
@@ -2507,6 +2677,7 @@ namespace PackageBundlerTool
                 long ticks = ZipUtil.TimeOf(src.path).Ticks;
                 foreach (var e in VersionStore.Find(src.id, stem))
                 {
+                    if (e.id != src.id && !SameTool(it, e.guids)) continue;
                     if (string.Equals(e.path, src.path, StringComparison.OrdinalIgnoreCase) && e.ticks == ticks) continue;
                     Add(it, e.path, ticks, e.ticks, e.id == src.id, OriginIndex.ToMap(new OriginIndex.Cand { guids = e.guids, hashes = e.hashes }));
                 }
@@ -2523,11 +2694,18 @@ namespace PackageBundlerTool
                 try
                 {
                     var c = OriginIndex.Get(t.Value);
-                    Add(t.Key, t.Value, ZipUtil.TimeOf(t.Key.src.path).Ticks, c.ticks, false, OriginIndex.ToMap(c));
+                    if (SameTool(t.Key, c.guids)) Add(t.Key, t.Value, ZipUtil.TimeOf(t.Key.src.path).Ticks, c.ticks, false, OriginIndex.ToMap(c));
                 }
                 catch (Exception) { /* 壊れたファイルなどは飛ばす */ }
                 Step(SizeOf(t.Value));
             }
+        }
+
+        // 名前が似ているだけの別の商品が入っているのを、「前の版が入っている」と間違えない
+        static bool SameTool(Item it, Guid[] guids)
+        {
+            int all = it.all.Count;
+            return all > 0 && guids.Length > 0 && guids.Count(it.all.Contains) >= OriginIndex.SameTool * Math.Min(all, guids.Length);
         }
 
         static void Add(Item it, string path, long ticks, long otherTicks, bool sameRow, Dictionary<Guid, ulong> map)
@@ -2550,7 +2728,7 @@ namespace PackageBundlerTool
             var sets = new List<List<Guid>> { (it.own.Count > 0 ? it.own : new HashSet<Guid>(it.map.Keys)).ToList() };
             foreach (var k in it.known) sets.Add(k.map.Keys.Where(g => !others.Contains(g) && (it.own.Contains(g) || !it.map.ContainsKey(g))).ToList());
             // VCC で入れたもの（Packages/）は VCC に任せる
-            if (sets[0].Count(g => pathOf[g].StartsWith("Packages/")) * 2 >= sets[0].Count) return none;
+            if (sets[0].Count(g => pathOf[g].StartsWith("Packages/")) * 2 >= sets[0].Count) { none.vcc = true; return none; }
 
             var rec = log.FirstOrDefault(x => x.id == it.src.id);
             bool installed = sets.Any(s => s.Count > 0 && s.Count(g => pathOf[g].StartsWith("Assets/")) * 2 >= s.Count)
@@ -2692,7 +2870,7 @@ namespace PackageBundlerTool
         [SerializeField] List<Found> found;
         Button yes, later;
         VisualElement listBox, skip, bar;
-        bool saving;
+        [NonSerialized] bool saving;   // 読み込み直すと裏の処理は消えるので、引き継がない
 
         public static void Open(List<Found> found)
         {
@@ -2726,6 +2904,7 @@ namespace PackageBundlerTool
             // 保存中に閉じても、保存は裏で続いて、終わったら ② が出る
             later = NoticeUi.Link(footer, () => { Close(); if (!saving) UpdateNotice.AfterLater(); });
             UpdateButton();
+            NoticeUi.Fit(this);
         }
 
         void UpdateButton()
@@ -2784,10 +2963,26 @@ namespace PackageBundlerTool
         public static void Show(EditorWindow w, int rows)
         {
             var size = new Vector2(420, Mathf.Clamp(260 + rows * 44, 340, 640));
-            w.minSize = new Vector2(380, 300);
+            w.minSize = new Vector2(380, 240);
             w.ShowUtility();
             var main = EditorGUIUtility.GetMainWindowPosition();
             w.position = new Rect(main.center - size / 2, size);
+        }
+
+        /// <summary>中身がちょうど入る高さにする（文字の折り返しで変わるので、並べ終わってから測る）</summary>
+        public static void Fit(EditorWindow w)
+        {
+            var root = w.rootVisualElement;
+            root.schedule.Execute(() =>
+            {
+                var scroll = root.Q<ScrollView>();
+                if (w == null || scroll == null || root.childCount == 0 || float.IsNaN(root.layout.height)) return;
+                float hidden = Mathf.Max(0, scroll.contentContainer.layout.height - scroll.contentViewport.layout.height);
+                float blank = root.layout.height - 12 - root.ElementAt(root.childCount - 1).layout.yMax;
+                var p = w.position;
+                float h = Mathf.Clamp(p.height + hidden - blank, 240, 680);
+                if (Mathf.Abs(h - p.height) > 1) w.position = new Rect(p.x, p.y + (p.height - h) / 2, p.width, h);
+            }).StartingIn(50);
         }
 
         public static VisualElement Scroll(VisualElement root)
@@ -3038,6 +3233,7 @@ namespace PackageBundlerTool
                     Note(Card(null), Txt.F("upd_failed", string.Join("\n", failed.Select(x => ShortName(x.src.path)))));
             }
             UpdateButton();
+            NoticeUi.Fit(this);
         }
 
         VisualElement Card(string titleKey) { return NoticeUi.Card(listBox, titleKey); }
@@ -3099,9 +3295,10 @@ namespace PackageBundlerTool
                 var plan = Plan(order.Select(s => s.path).ToList(), new HashSet<int>(picked.Select(s => order.IndexOf(s))),
                     g => { var p = AssetDatabase.GUIDToAssetPath(g); return !string.IsNullOrEmpty(p) && (File.Exists(p) || Directory.Exists(p)); });
                 // 1 個だけで、ほかのパッケージの中身が優先されるファイルもなければ、作り直さずそのまま入れる（普通のインポートと同じ速さ）
-                if (plan.asIs != null) tmp = plan.asIs;
+                // Unity が読めない形のものは、作り直してから入れる（そのまま渡すと、何も言わずに何もしない）
+                if (plan.asIs != null && Bundler.UnityCanRead(plan.asIs)) tmp = plan.asIs;
                 else Debug.Log("[PackageBundler]\n" + Bundler.Build(plan.sources, tmp, null,
-                    (msg, p) => EditorUtility.DisplayProgressBar(Txt.Tr("dlg_title"), msg, p), plan.only, plan.skip));
+                    (msg, p) => EditorUtility.DisplayProgressBar(Txt.Tr("dlg_title"), msg, p), plan.only, plan.skip, true));
             }
             catch (Exception e)
             {
@@ -3213,14 +3410,19 @@ namespace PackageBundlerTool
             searching = true;
             try
             {
+                // 画面を選ぶたびに全部を見直さない（続けて呼ばれたら、15 秒たってから 1 回だけ探す）
+                double wait = watch == searchedPlace ? 15 - (OriginIndex.Now - searchedAt) : 0;
+                if (wait > 0) await System.Threading.Tasks.Task.Delay((int)(wait * 1000));
                 var found = await System.Threading.Tasks.Task.Run(() => Find(watch, UnityPackageBundler.Version));
                 if (found == File) return;
                 File = found;
                 done();
             }
             catch (Exception) { /* 見つけられなくても、BOOTH は開ける */ }
-            finally { searching = false; }
+            finally { searching = false; searchedPlace = watch; searchedAt = OriginIndex.Now; }
         }
+        static string searchedPlace;
+        static double searchedAt;
 
         /// <summary>current より新しい版のうち、一番新しいもの</summary>
         public static string Find(string watch, string current)
@@ -3285,8 +3487,8 @@ namespace PackageBundlerTool
         string selectedPresetId = ""; // "" = すべて（組み込み）
         int currentTab;
         bool showLog;
-        bool renaming;
-        int dragFrom = -1, dragTo = -1;
+        [NonSerialized] bool renaming;
+        [NonSerialized] int dragFrom = -1, dragTo = -1;
 
         // タブ
         Button[] tabButtons;
@@ -3350,7 +3552,7 @@ namespace PackageBundlerTool
         void OnProjectChange()
         {
             if (cfg == null || !cfg.sources.Any(x => x.fresh)) return;
-            notInstalled.Clear();
+            recheck.UnionWith(notInstalled.Keys);   // 確かめ終わるまでは、今の表示のままにする
             if (sourcesBox != null && dragFrom < 0) DrawSources();
         }
 
@@ -3968,16 +4170,18 @@ namespace PackageBundlerTool
         }
 
         // 追加したばかりの行が、開いているプロジェクトに入っていないか（true: 入っていない / null: 確認中・分からない）
+        readonly HashSet<string> recheck = new HashSet<string>();
         readonly Dictionary<string, bool?> notInstalled = new Dictionary<string, bool?>();
 
         bool CanImportNew(BundlerSource s)
         {
             if (!s.fresh || !SelectedSources().Contains(s)) return false;
             bool? state;
-            if (notInstalled.TryGetValue(s.path, out state)) return state == true;
-            notInstalled[s.path] = null;
+            bool known = notInstalled.TryGetValue(s.path, out state);
+            if (known && !recheck.Remove(s.path)) return state == true;
+            if (!known) notInstalled[s.path] = null;
             CheckNew(s);
-            return false;
+            return state == true;
         }
 
         async void CheckNew(BundlerSource s)
@@ -3987,8 +4191,10 @@ namespace PackageBundlerTool
                 var list = await new UpdateCheck().Run(new List<BundlerSource> { s }, cfg.watchFolder, () => this == null);
                 if (list == null || list[0].verdict == null) return;
                 bool missing = list[0].verdict.kind == UpdateJudge.Kind.NotInstalled;
-                notInstalled[s.path] = missing;
-                if (!missing) ClearFresh(new[] { s.id });
+                bool vcc = list[0].verdict.vcc;   // 二重に入らないよう「インポート」は出さない
+                notInstalled[s.path] = missing && !vcc;
+                if (vcc) { if (sourcesBox != null && dragFrom < 0) DrawSources(); }
+                else if (!missing) ClearFresh(new[] { s.id });
                 else if (sourcesBox != null && dragFrom < 0) DrawSources();
             }
             catch (Exception e) { Debug.LogWarning("[PackageBundler] " + Txt.F("upd_error", e.Message)); }
@@ -4655,7 +4861,7 @@ namespace PackageBundlerTool
                 var job = BundleJob.Run(key, () =>
                 {
                     if (prepare != null) prepare();
-                    return Bundler.Build(srcs, outFull, extras, BundleJob.Report);
+                    return Bundler.Build(srcs, outFull, extras, BundleJob.Report, temporary: key == "job_import");
                 });
                 RefreshButtons();
                 var log = await job;
@@ -4805,7 +5011,7 @@ namespace PackageBundlerTool
         // 1. まず登録したパッケージと同じフォルダだけ（すぐ終わる） 2. 次に「更新版を探す場所」全体
         // 探している間に一覧が変わったら、終わってからもう一度探す（途中の結果は捨てない）
         readonly object scanLock = new object();
-        bool scanning, rescan;
+        [NonSerialized] bool scanning, rescan;   // 読み込み直すと裏の処理は消えるので、引き継がない
         Dictionary<string, string> scanResult;
 
         // 「更新版を探す場所」全体を探している間の進み具合（裏のスレッドから書き換える）
@@ -4849,7 +5055,8 @@ namespace PackageBundlerTool
         {
             var live = cfg.sources.Where(x => x.Live).ToList();
             var newer = FindNewer(live.Select(x => new[] { x.path, x.origin ?? "" }).ToList(), Listed(cfg), cfg.watchFolder, false);
-            return live.Where(x => newer.ContainsKey(x.path))
+            // 今のファイルが見つからず、中身を比べられないものは、お知らせには出さない（一覧の行には出る）
+            return live.Where(x => newer.ContainsKey(x.path) && File.Exists(x.path))
                 .Select(x => new BundleUpdateWindow.Found { id = x.id, from = x.path, to = newer[x.path] }).ToList();
         }
 
@@ -5024,7 +5231,7 @@ namespace PackageBundlerTool
                 if (!string.IsNullOrEmpty(origin) && up != null) dirs.Add(new KeyValuePair<string, int>(up, 2));
                 if (!string.IsNullOrEmpty(watch)) dirs.Add(new KeyValuePair<string, int>(watch, WatchDepth));
 
-                string best = null;
+                var cands = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var d in dirs)
                 {
                     string key = d.Key + "|" + d.Value;
@@ -5043,11 +5250,16 @@ namespace PackageBundlerTool
                         if (!string.IsNullOrEmpty(origin) && ZipUtil.IsRef(f) && SamePath(ZipUtil.ZipOf(f), origin)) continue;
                         if (VersionUtil.Stem(f) != stem) continue;
                         if (!VersionUtil.IsNewer(f, path)) continue;
-                        if (best == null || VersionUtil.IsNewer(f, best)) best = f;
+                        cands.Add(f);
                         }
                         catch (Exception) { /* 名前が読めないファイルなどは飛ばす */ }
                     }
                 }
+                // 新しい順に中身を見て、同じツールと言えるものを選ぶ（今のファイルが見つからないときは、名前だけで選ぶ）
+                bool known = File.Exists(path);
+                string best = null;
+                foreach (var f in cands.OrderBy(x => x, Comparer<string>.Create((x, y) => VersionUtil.IsNewer(x, y) ? -1 : VersionUtil.IsNewer(y, x) ? 1 : 0)))
+                    if (!known || OriginIndex.Overlap(path, f) >= OriginIndex.SameTool) { best = f; break; }
                 if (best != null) result[path] = Norm(best);
                 if (report) scanDone++;
             }
