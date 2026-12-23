@@ -869,3 +869,22 @@
     -unity-font-style: bold;
     -unity-text-align: middle-center;
 }
+
+/* ---- このツール自身の新しい版のお知らせ（タイトルとタブの間） ---- */
+.pop-root .pop-self-band {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+    margin: 0 0 8px 0;
+    padding: 6px 8px 6px 12px;
+    border-radius: 12px;
+    background-color: #E3F6FD;
+}
+.pop-root .pop-self-text {
+    flex-grow: 1;
+    flex-shrink: 1;
+    white-space: normal;
+    color: #1E3A4C;
+    font-size: 13px;
+    -unity-font-style: bold;
+}

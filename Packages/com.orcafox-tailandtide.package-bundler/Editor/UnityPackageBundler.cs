@@ -113,6 +113,12 @@ namespace PackageBundlerTool
             ["tip_remove"]     = new[] { "一覧から外す", "Remove from the list" },
             ["btn_build_new"]  = new[] { "まとめパッケージを作成", "Build bundle" },
             ["btn_build_save"] = new[] { "変更を保存", "Save changes" },
+            // このツール自身の更新
+            ["self_new"]       = new[] { "新しい版 v{0} があります", "Version {0} is available" },
+            ["self_new_vcc"]   = new[] { "新しい版 v{0} があります。VCC で更新してください。", "Version {0} is available. Update it in VCC." },
+            ["self_open"]      = new[] { "BOOTH を開く", "Open BOOTH" },
+            ["self_import"]    = new[] { "インポート", "Import" },
+            ["tip_self_open"]  = new[] { "zip を「更新版を探す場所」にダウンロードすると、解凍しなくてもここからインポートできます", "Download the zip into the folder searched for newer versions, then import it from here without extracting" },
             ["job_save"]       = new[] { "保存中…", "Saving…" },
             ["job_import"]     = new[] { "準備中…", "Preparing…" },
             ["btn_build_done"] = new[] { "保存済み", "Saved" },
@@ -304,6 +310,7 @@ namespace PackageBundlerTool
         public bool includeSelf = true;
         public string lastBuildSignature = "";
         public string lastBuildLog = "";
+        public string bundledSelf = "";   // まとめパッケージに入れた、このツール自身の版
     }
 
     public static class BundlerConfigStore
@@ -3078,11 +3085,127 @@ namespace PackageBundlerTool
         }
     }
 
+    // ================================================================== このツール自身の更新
+    /// <summary>
+    /// GitHub のリリースから最新版の番号だけを調べる（送るものはない。Unity を起動してから、画面を最初に開いたときに 1 回）。
+    /// 新しい版の zip が「更新版を探す場所」にあれば、解凍しなくてもそのままインポートできる。
+    /// </summary>
+    internal static class SelfUpdate
+    {
+        const string LatestUrl = "https://api.github.com/repos/OrcaFox-TailandTide/package-bundler/releases/latest";
+        const string BoothUrl = "https://tail-and-tide.booth.pm/items/9196401";
+        const string Key = "PackageBundler.LatestVersion";
+        static bool asking, searching;
+
+        [Serializable] class Release { public string tag_name = ""; }
+
+        /// <summary>今より新しい版の番号。ないとき・分からないときは null</summary>
+        public static string Latest
+        {
+            get
+            {
+                var v = SessionState.GetString(Key, "");
+                return IsNewer(v, UnityPackageBundler.Version) ? v : null;
+            }
+        }
+
+        /// <summary>ダウンロード済みの新しい版（zip の中なら「zip::中のパス」）。なければ null</summary>
+        public static string File { get; private set; }
+
+        public static bool IsNewer(string a, string b)
+        {
+            System.Version x, y;
+            return System.Version.TryParse(a, out x) && (!System.Version.TryParse(b, out y) || x > y);
+        }
+
+        public static void Check(Action done)
+        {
+            if (asking || SessionState.GetString(Key, "").Length > 0) return;
+            asking = true;
+            var req = UnityEngine.Networking.UnityWebRequest.Get(LatestUrl);
+            req.timeout = 15;
+            req.SendWebRequest().completed += _ =>
+            {
+                asking = false;
+                string v = "-";   // つながらないときは何も出さず、この起動の間はもう調べない
+                try
+                {
+                    if (req.result == UnityEngine.Networking.UnityWebRequest.Result.Success)
+                        v = JsonUtility.FromJson<Release>(req.downloadHandler.text).tag_name.TrimStart('v', 'V');
+                }
+                catch (Exception) { }
+                req.Dispose();
+                SessionState.SetString(Key, string.IsNullOrEmpty(v) ? "-" : v);
+                done();
+            };
+        }
+
+        /// <summary>ダウンロードした新しい版を裏で探す</summary>
+        public static async void Search(string watch, Action done)
+        {
+            if (searching || Latest == null) return;
+            searching = true;
+            try
+            {
+                var found = await System.Threading.Tasks.Task.Run(() => Find(watch, UnityPackageBundler.Version));
+                if (found == File) return;
+                File = found;
+                done();
+            }
+            catch (Exception) { /* 見つけられなくても、BOOTH は開ける */ }
+            finally { searching = false; }
+        }
+
+        /// <summary>current より新しい版のうち、一番新しいもの</summary>
+        public static string Find(string watch, string current)
+        {
+            var files = new List<string>();
+            if (!string.IsNullOrEmpty(watch)) UnityPackageBundler.ListPackages(watch, 4, files);
+            string best = null, bestVersion = current;
+            foreach (var f in files)
+            {
+                var v = VersionOf(ZipUtil.IsRef(f) ? ZipUtil.EntryOf(f) : f) ?? (ZipUtil.IsRef(f) ? VersionOf(ZipUtil.ZipOf(f)) : null);
+                if (v == null || !IsNewer(v, bestVersion) || !IsThisTool(f)) continue;
+                best = f; bestVersion = v;
+            }
+            return best;
+        }
+
+        static string VersionOf(string path)
+        {
+            var m = Regex.Match(path.Replace('\\', '/'), @"(?:^|/)PackageBundler_v?(\d+\.\d+\.\d+)[^/]*$", RegexOptions.IgnoreCase);
+            return m.Success ? m.Groups[1].Value : null;
+        }
+
+        // 名前が同じだけの別のファイルを入れないよう、中身も確かめる
+        static bool IsThisTool(string f)
+        {
+            try { return OriginIndex.Get(f).guids.Contains(new Guid(UnityPackageBundler.ScriptGuid)); }
+            catch (Exception) { return false; }
+        }
+
+        public static void OpenPage() { Application.OpenURL(BoothUrl); }
+
+        public static void Import()
+        {
+            try
+            {
+                var path = ZipUtil.IsRef(File) ? ZipUtil.Extract(File) : File;
+                AssetDatabase.ImportPackage(path, UnityPackageBundler.InteractiveImport);
+            }
+            catch (Exception e)
+            {
+                EditorUtility.DisplayDialog(Txt.Tr("dlg_title"), Txt.F("zip_fail", Path.GetFileName(ZipUtil.IsRef(File) ? ZipUtil.ZipOf(File) : File), e.Message), Txt.Tr("dlg_ok"));
+            }
+        }
+    }
+
     // ================================================================== ウィンドウ
     public class UnityPackageBundler : EditorWindow
     {
         /// <summary>ツールのバージョン（配布パッケージのファイル名・README もここから作る）</summary>
         public const string Version = "0.0.2";
+        internal const string ScriptGuid = "3f5e7a9c1b2d4e6f8a0c2e4f6b8d0a17";
 
         const string PrefTab = "PackageBundler.Tab";
         const string PrefInteractive = "PackageBundler.InteractiveImport";
@@ -3106,6 +3229,9 @@ namespace PackageBundlerTool
 
         // まとめる
         VisualElement sourcesBox, logSection;
+        VisualElement selfBand;
+        Label selfText;
+        Button selfButton;
         ScrollView scroll;
         VisualElement saveBar, importBar;
         Label dropZone, logLabel, badge, importCountLabel;
@@ -3167,7 +3293,7 @@ namespace PackageBundlerTool
         static bool InstalledAsPackage { get { return ScriptPath().StartsWith("Packages/"); } }
 
         /// <summary>このスクリプトの場所。GUID は .unitypackage 版も VCC 版も同じ</summary>
-        static string ScriptPath() { return AssetDatabase.GUIDToAssetPath("3f5e7a9c1b2d4e6f8a0c2e4f6b8d0a17") ?? ""; }
+        static string ScriptPath() { return AssetDatabase.GUIDToAssetPath(ScriptGuid) ?? ""; }
 
         ImportPreset SelectedPreset
         {
@@ -3211,6 +3337,18 @@ namespace PackageBundlerTool
             header.Add(titleCol);
             header.Add(BuildLangSwitch());
             root.Add(header);
+
+            // このツール自身の新しい版があるときだけ出る帯
+            selfBand = new VisualElement();
+            selfBand.AddToClassList("pop-self-band");
+            selfText = new Label();
+            selfText.AddToClassList("pop-self-text");
+            selfBand.Add(selfText);
+            selfButton = new Button(() => { if (SelfUpdate.File != null) SelfUpdate.Import(); else SelfUpdate.OpenPage(); });
+            selfButton.AddToClassList("pop-btn-sm");
+            selfButton.AddToClassList("pop-btn-sm--main");
+            selfBand.Add(selfButton);
+            root.Add(selfBand);
 
             // タブ
             var bar = new VisualElement();
@@ -3639,9 +3777,30 @@ namespace PackageBundlerTool
         }
 
         // -------------------------------------------------------------- 表示の更新
+        void DrawSelfBand()
+        {
+            var latest = SelfUpdate.Latest;
+            selfBand.style.display = latest != null ? DisplayStyle.Flex : DisplayStyle.None;
+            if (latest == null) return;
+            selfText.text = Txt.F(InstalledAsPackage ? "self_new_vcc" : "self_new", latest);
+            selfButton.style.display = InstalledAsPackage ? DisplayStyle.None : DisplayStyle.Flex;
+            selfButton.text = Txt.Tr(SelfUpdate.File != null ? "self_import" : "self_open");
+            selfButton.tooltip = SelfUpdate.File != null ? Disp(SelfUpdate.File) : Txt.Tr("tip_self_open");
+        }
+
+        // 最新版の番号を調べて、あればダウンロード済みかどうかも調べる
+        void CheckSelf()
+        {
+            Action redraw = () => { if (this != null && selfBand != null) DrawSelfBand(); };
+            SelfUpdate.Check(() => { redraw(); if (this != null) CheckSelf(); });
+            if (!InstalledAsPackage) SelfUpdate.Search(cfg.watchFolder, redraw);
+        }
+
         void RefreshAll()
         {
             if (sourcesBox == null) return;
+            DrawSelfBand();
+            CheckSelf();
             if (!string.IsNullOrEmpty(selectedPresetId) && SelectedPreset == null) SelectPreset("");
             RefreshCandidates();
             DrawSources();
@@ -3794,7 +3953,7 @@ namespace PackageBundlerTool
             bool built = !string.IsNullOrEmpty(cfg.outputPath) && File.Exists(cfg.outputPath);
             // 外した行が残っている間は「変更を保存」のまま（保存で一覧から消える）
             bool pendingRemove = cfg.sources.Any(x => x.removed);
-            bool upToDate = built && cfg.lastBuildSignature == Signature() && !pendingRemove;
+            bool upToDate = built && cfg.lastBuildSignature == Signature() && !pendingRemove && !SelfOutdated(cfg);
             bool canBuild = (cfg.sources.Any(x => x.Live) || pendingRemove) && !string.IsNullOrEmpty(cfg.outputPath);
 
             buildButton.text = Txt.Tr(!built ? "btn_build_new" : upToDate ? "btn_build_done" : "btn_build_save");
@@ -4375,7 +4534,7 @@ namespace PackageBundlerTool
             if (BundleJob.Running) return false;
             // 中身は保存済みと同じで、外した行を片付けるだけなら作り直さない
             bool built = !string.IsNullOrEmpty(cfg.outputPath) && File.Exists(cfg.outputPath);
-            if ((built && cfg.lastBuildSignature == Signature()) || !cfg.sources.Any(x => x.Live))
+            if ((built && cfg.lastBuildSignature == Signature() && !SelfOutdated(cfg)) || !cfg.sources.Any(x => x.Live))
             {
                 PurgeRemoved();
                 RefreshAll();
@@ -4402,6 +4561,7 @@ namespace PackageBundlerTool
             if (change != null) change(cfg);
             cfg.lastBuildLog = log;
             if (SamePath(cfg.outputPath, outPath)) cfg.lastBuildSignature = signature;
+            cfg.bundledSelf = InstalledAsPackage ? "" : Version;
             var gone = new HashSet<string>(cfg.sources.Where(x => x.removed && removed.Contains(x.id)).Select(x => x.id));
             cfg.sources.RemoveAll(x => gone.Contains(x.id));
             foreach (var p in cfg.presets) p.off.RemoveAll(id => gone.Contains(id));
@@ -4481,7 +4641,7 @@ namespace PackageBundlerTool
                 return;
             }
 
-            bool upToDate = File.Exists(cfg.outputPath) && cfg.lastBuildSignature == Signature();
+            bool upToDate = File.Exists(cfg.outputPath) && cfg.lastBuildSignature == Signature() && !SelfOutdated(cfg);
             if (!upToDate)
             {
                 int r = EditorUtility.DisplayDialogComplex(Txt.Tr("dlg_title"),
@@ -4538,6 +4698,12 @@ namespace PackageBundlerTool
             x.asset = isFile ? File.ReadAllBytes(full) : null;
             x.meta = File.ReadAllBytes(full + ".meta");
             return x;
+        }
+
+        /// <summary>まとめパッケージに入っているこのツールが、今の版より古いか（そのまま別のプロジェクトに入れると、古い版に戻ってしまう）</summary>
+        static bool SelfOutdated(BundlerConfig cfg)
+        {
+            return cfg.includeSelf && !InstalledAsPackage && SelfUpdate.IsNewer(Version, cfg.bundledSelf);
         }
 
         /// <summary>まとめパッケージが作ってあって、保存していない変更がないか</summary>
