@@ -6,7 +6,7 @@
 
 - 既存プロジェクトやダウンロードした BOOTH 商品から、毎回使うツールなどを 1 つの「まとめパッケージ」にする
 - まとめパッケージを新規プロジェクトにボタン 1 つで追加
-- 使っているプロジェクトに、更新版だけを選んで入れる
+- ダウンロードした更新版をポップアップでお知らせして、まとめパッケージと、使っているプロジェクトに入れる
 - アバターごとに「入れる・入れない」を 1 つずつ選べるプリセット機能
 
 ---
@@ -20,7 +20,7 @@
 <span class="tree">├ <a href="#usage-project">既存プロジェクトからまとめパッケージを作成</a></span><br>
 <span class="tree">├ <a href="#usage-booth">ダウンロードした BOOTH 商品からまとめパッケージを作成</a></span><br>
 <span class="tree">├ <a href="#usage-bundle">パッケージの一覧と設定</a></span><br>
-<span class="tree">├ <a href="#usage-updates">更新版だけインポート</a></span><br>
+<span class="tree">├ <a href="#usage-updates">更新版のポップアップ</a></span><br>
 <span class="tree">├ <a href="#usage-import">インポート</a></span><br>
 <span class="tree">└ <a href="#usage-preset">プリセット作成</a></span><br>
 <a href="#trouble">4. 困ったとき</a><br>
@@ -105,6 +105,7 @@ A の方法で入れていた場合、`Assets/PackageBundler` は自動で取り
 2. 「**まとめパッケージを作成**」（3）を押す
 
 - 「このツール自身もまとめに入れる」（2）をオンにすると、まとめパッケージを入れたプロジェクトですぐこのツールが使えます（VCC 版では表示されません）。
+- 保存中は、ボタンの場所に「保存中…」のバーが出ます。その間も Unity は使えます（スクリプトのコンパイルは、保存が終わるまで待ちます。再生すると保存は中止になるので、あとでもう一度保存してください）。
 - 作成するとボタンが「保存済み」になり、下の「保存先フォルダを開く」で作成したファイルの場所が開きます。一覧を変えると「変更を保存」になります。
 
 <a id="usage-booth"></a>
@@ -119,6 +120,7 @@ A の方法で入れていた場合、`Assets/PackageBundler` は自動で取り
 ファイルを追加エリア（1）にドラッグ＆ドロップします。ウィンドウのどこにドロップしても OK です。クリックしてファイルを選ぶこともできます。
 
 - BOOTH の zip は解凍しなくて OK です。中の `.unitypackage` を取り出して登録します（複数入っているときは、登録するものを選ぶ画面が出ます）。
+- 新しく追加したものは、一覧の一番上に入ります。
 - 一覧にあるパッケージの別バージョンを入れると、差し替えるか聞かれます（「別のパッケージとして追加」も選べます）。
 - lilToon や Modular Avatar など、**VCC で入れているものは登録しないでください**（二重に入ります）。
 
@@ -135,32 +137,46 @@ A の方法で入れていた場合、`Assets/PackageBundler` は自動で取り
 | --- | --- | --- |
 | 1 | ≡ | ドラッグで並び順を変えます |
 | 2 | チェックボックス | まとめパッケージに入れるかどうか。外すと「インポート」タブにも出なくなります |
-| 3 | 差し替え | 別のファイル（更新版など）に入れ替えます |
+| 3 | 差し替え | 別のファイル（更新版など）に入れ替えます。追加したばかりで、開いているプロジェクトに入っていないものは、一度だけ「インポート」になります |
 | 4 | × | 一覧から外します。保存するまでは「元に戻す」で戻せます |
 | 5 | 更新版のお知らせ | 新しいバージョンが見つかると出ます。「これに差し替え」で入れ替えます |
 | 6 | 設定 | まとめパッケージの保存先と、更新版を探す場所を設定します |
 
-- 2 つのパッケージに同じファイルが入っていたら、上にある方の中身が使われます（例: 同じシェーダーを同梱しているツールなど）。
-- 更新版は、一覧のパッケージと同じフォルダと「更新版を探す場所」から探します（zip の中も探します）。ファイル名が同じで、番号が大きいものを更新版とみなします（例: `lilToon_1.8.3` → `lilToon_1.9.0`）。
+- 2 つのパッケージに同じファイルが入っていたら、上にある方の中身が使われます（例: 同じシェーダーを同梱しているツールなど）。新しく追加したものは一番上に入るので、優先したいものがあれば ≡ で並べ替えてください。
+- 更新版は、一覧のパッケージと同じフォルダと「更新版を探す場所」から探します（zip の中も探します）。ファイル名が同じで番号が大きく（例: `lilToon_1.8.3` → `lilToon_1.9.0`）、中身も同じ商品だと判断できたものを更新版とみなします。
+- **更新版の判定は外れることがあります。** 番号だけが違う別の商品が出たり、中のファイルが大きく作り直された更新版が出なかったりします。差し替える前に名前を確認してください。
 - ファイルが見つからないときは「参照先を変更」が出ます。格納先を変えた場合は、ここで指定し直してください。
 - 右上のボタンで日本語／英語を切り替えられます。
 
 <a id="usage-updates"></a>
 
-### 更新版だけインポート
-使っているプロジェクトに入っている版より、まとめパッケージの方が新しいものだけを選んで入れます。
+### 更新版のポップアップ
+ダウンロードした更新版があると、Unity の起動後にポップアップでお知らせします。確認は裏で行うので、その間も Unity は使えます。メニューから Package Bundler を開いたときも確認します。
 
-1. 「まとめる」タブで更新版に差し替えて、「**変更を保存**」を押す
-2. 更新したいプロジェクトで「**更新版だけインポート**」を押す
-3. 更新版があるものが、全部チェックの付いた状態で出る。いらないもののチェックを外す
-4. 「**インポート**」を押す
+1. 「**まとめパッケージの中身を更新しますか？**」と出たら、いらないもののチェックを外して「**はい**」を押す
+2. まとめパッケージの保存が終わると、続けて「**インポートしますか？**」と出る。いらないもののチェックを外して「**インポート**」を押す
 
-- 「インポート」タブで選んでいるプリセットでオフのものは出ません。
-- 入っている版は、ファイルの中身を、前に一覧に入っていた版や「更新版を探す場所」にある版と比べて判断します。
-- 中身は違うのに入っている版が分からなかったものは、「どちらが新しいか分からないもの」にチェックなしで出ます。
+- まとめパッケージがもう最新なら、2 だけが出ます。どちらもなければ何も出ません。
+- 1 で「あとで」を押したときも、今のまとめパッケージの方が新しいものがあれば 2 が出ます。
+- もう出したくない更新は「この更新は、起動時にもう出さない」にチェックしてください。別の更新版が見つかると、また出ます。
+- ポップアップは、設定の「Unity の起動時に、更新版があればポップアップで知らせる」でオフにできます。
+- 「変更を保存」を押していない変更があるときは、ポップアップは出ません。
+- 「インポート」タブで選んでいるプリセットでオフのものは、2 には出ません。
+- 入っている ver. は、ファイルの中身を、前に一覧に入っていた ver. や「更新版を探す場所」にある ver. と比べて判断します。
+- 中身は違うのに入っている ver. が分からなかったものは、「どちらが新しいか分からないもの」にチェックなしで出ます。
 - 自分で書き換えたファイルも、更新版の中身で上書きされます。残したいファイルがあるときは、「インポート前に中身の確認画面を出す」をオンにして、そのファイルのチェックを外してください。
-- 新しい版でなくなったファイルは、プロジェクトに残ります（Unity の通常のインポートと同じです）。
+- 新しい ver. でなくなったファイルは、プロジェクトに残ります（Unity の通常のインポートと同じです）。
 - VCC で入れたものは対象外です。VCC で更新してください。
+
+#### このツール自身の更新
+
+新しいバージョンが出ると、画面の上に「新しいver.○○ があります」と出ます。
+
+1. 「**BOOTH を開く**」を押して、zip を「更新版を探す場所」にダウンロードする
+2. Unity に戻ると、ボタンが「**インポート**」に変わるので押す（解凍しなくて OK です）
+
+- VCC 版では、VCC で更新してください。
+- 新しいバージョンがあるかは、Unity を起動してから画面を最初に開いたときに、GitHub に 1 回だけ問い合わせます。プロジェクトやパッケージの情報は送りません。
 
 <a id="usage-import"></a>
 
@@ -216,7 +232,13 @@ A の方法で入れていた場合、`Assets/PackageBundler` は自動で取り
 Console の赤いエラーを確認してください。ほかのツールのエラーでも読み込まれないことがあります。
 
 **更新版のお知らせが出ない**
-更新版が探す場所にあるか、ファイル名の数字以外の部分が同じかを確認してください。名前が変わった場合は「差し替え」で手動で入れ替えます。
+更新版が探す場所にあるか、ファイル名の数字以外の部分が同じかを確認してください。名前が変わった場合や、中のファイルが大きく作り直された場合は出ないことがあるので、「差し替え」で手動で入れ替えます。
+
+**更新版のポップアップが出ない**
+設定の「Unity の起動時に、更新版があればポップアップで知らせる」がオンか確認してください。保存していない変更があるときと、「この更新は、起動時にもう出さない」にチェックした更新も出ません。「あとで」で閉じたものは、メニューから Package Bundler を開くともう一度出ます。
+
+**別の商品が「更新版」として出る**
+名前が番号だけ違い、同じファイルをたくさん同梱している商品で起きることがあります。ポップアップではチェックを外してください。
 
 **メニューに Package Bundler が 2 つ出る**
 VCC 版が入っているプロジェクトに、.unitypackage 版（またはそれを含むまとめパッケージ）を入れると起きます。`Assets/PackageBundler` フォルダを削除してください。
@@ -250,7 +272,14 @@ VCC 版が入っているプロジェクトに、.unitypackage 版（または�
 
 ## 7. 更新履歴
 - **0.0.2**
-  - 「更新版だけインポート」を追加
+  - 更新版があると、Unity の起動時にポップアップで知らせて、まとめパッケージとプロジェクトに入れられるように
+  - 新しく追加したものを、一覧からそのままインポートできるように
+  - まとめパッケージの保存中も Unity を使えるように
+  - 新しく追加したものを一覧の一番上に入れるように
+  - このツール自身の新しいバージョンをお知らせするように
+  - 名前が似ているだけの別の商品が、更新版として出にくいように
+  - zip の中に同じ名前のパッケージが 2 つあると、片方が消えることがあったのを修正
+  - 保存の途中で Unity が落ちても、一覧の設定が消えにくいように
   - シーンを開いたり再生したりしたあとに、文字が化けることがあったのを修正
   - zip の中のファイル名に番号がないとき、zip の名前の番号で新しさを比べるように
 - **0.0.1**
@@ -271,8 +300,9 @@ VCC 版が入っているプロジェクトに、.unitypackage 版（または�
 - **Requirements**: Unity 2022.3.22f1 (VRChat), Windows recommended.
 - **Install** (choose one): import `PackageBundler_v0.0.2.unitypackage` via *Assets → Import Package → Custom Package...*, or add `https://orcafox-tailandtide.github.io/package-bundler/index.json` to VCC / ALCOM. Installing the VCC version removes the old `Assets/PackageBundler` folder.
 - **Open**: *Tools → Package Bundler*. Switch the language with the toggle at the top right.
-- **Bundle tab**: drop packages (or BOOTH .zip files as they are) anywhere in the window, drag ≡ to reorder (higher entries win when files overlap), replace or remove them (*Undo* is available until you save), and press *Build bundle* / *Save changes*. *Add from this project* registers tools already in the open project (found original packages keep their names). Newer versions found next to your packages or in the update search folder are shown with a *Replace* button.
-- **Import updates only** (Bundle tab): after saving changes, lists only the packages that are newer in the bundle than in the open project, all checked. Packages turned off in the selected preset are not listed. Packages whose installed version can't be determined are listed separately, unchecked.
+- **Bundle tab**: drop packages (or BOOTH .zip files as they are) anywhere in the window, drag ≡ to reorder (higher entries win when files overlap), replace or remove them (*Undo* is available until you save), and press *Build bundle* / *Save changes*. *Add from this project* registers tools already in the open project (found original packages keep their names). Newer versions found next to your packages or in the update search folder are shown with a *Replace* button. Detection compares names and contents and can be wrong, so check the name before replacing. New packages go to the top of the list, and a package that is not in the open project yet shows *Import* once instead of *Replace*. The bundle is saved in the background.
+- **Update popups**: after Unity starts, the tool checks for downloaded updates in the background. It first offers to update the bundle, then to import the updated packages into the open project. Packages turned off in the selected preset are not listed, and packages whose installed version can't be determined are listed unchecked. No popup appears while the list has unsaved changes. You can turn the popups off in Settings.
+- **Updating this tool**: when a new version is out, a band at the top opens BOOTH. Download the zip into the update search folder and the button becomes *Import*. The tool asks GitHub for the latest version number once per Unity session, when its window is first opened, and sends no project or package information.
 - **Import tab**: pick or create a preset, check the packages to include (changes are saved automatically), and press *Import*. The chosen preset is remembered per project.
 - **Uninstall**: delete `Assets/PackageBundler`, or remove the package in VCC.
 - **Terms**: redistribution is prohibited. Commercial use is prohibited.

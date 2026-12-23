@@ -3106,7 +3106,7 @@ namespace PackageBundlerTool
         }
 
         /// <summary>中身がちょうど入る高さにする（文字の折り返しで変わるので、並べ終わってから測る）</summary>
-        public static void Fit(EditorWindow w)
+        public static void Fit(EditorWindow w, int again = 2)
         {
             var root = w.rootVisualElement;
             root.schedule.Execute(() =>
@@ -3116,8 +3116,12 @@ namespace PackageBundlerTool
                 float hidden = Mathf.Max(0, scroll.contentContainer.layout.height - scroll.contentViewport.layout.height);
                 float blank = root.layout.height - 12 - root.ElementAt(root.childCount - 1).layout.yMax;
                 var p = w.position;
-                float h = Mathf.Clamp(p.height + hidden - blank, 240, 680);
-                if (Mathf.Abs(h - p.height) > 1) w.position = new Rect(p.x, p.y + (p.height - h) / 2, p.width, h);
+                // 端数の分だけ足りないと、動かないスクロールバーが出るので、切り上げて少し足す
+                float h = Mathf.Clamp(Mathf.Ceil(p.height + hidden - blank + 2), 240, 680);
+                if (Mathf.Abs(h - p.height) < 1) return;
+                w.position = new Rect(p.x, p.y + (p.height - h) / 2, p.width, h);
+                // スクロールバーが消えると文字の幅が変わるので、もう一度測る
+                if (again > 0) Fit(w, again - 1);
             }).StartingIn(50);
         }
 
