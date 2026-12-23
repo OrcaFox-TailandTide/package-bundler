@@ -3155,7 +3155,7 @@ namespace PackageBundlerTool
         {
             if (cfg == null || !cfg.sources.Any(x => x.fresh)) return;
             notInstalled.Clear();
-            if (!renaming) RefreshAll();
+            if (sourcesBox != null && dragFrom < 0) DrawSources();
         }
 
         void Save() { BundlerConfigStore.Save(cfg); }
@@ -3763,7 +3763,8 @@ namespace PackageBundlerTool
                 if (list == null || list[0].verdict == null) return;
                 bool missing = list[0].verdict.kind == UpdateJudge.Kind.NotInstalled;
                 notInstalled[s.path] = missing;
-                if (missing) RefreshAll(); else ClearFresh(new[] { s.id });
+                if (!missing) ClearFresh(new[] { s.id });
+                else if (sourcesBox != null && dragFrom < 0) DrawSources();
             }
             catch (Exception e) { Debug.LogWarning("[PackageBundler] " + Txt.F("upd_error", e.Message)); }
         }
@@ -4319,7 +4320,12 @@ namespace PackageBundlerTool
             var already = cfg.sources.FirstOrDefault(s => SamePath(s.path, path));
             if (already != null)
             {
-                if (already.removed) { already.removed = false; Save(); RefreshAll(); }
+                // ×で外したものを入れ直したときも、新しく追加したのと同じに扱う
+                already.removed = false;
+                already.fresh = true;
+                notInstalled.Remove(already.path);
+                Save();
+                RefreshAll();
                 return;
             }
             if (SamePath(path, cfg.outputPath))
@@ -4564,6 +4570,8 @@ namespace PackageBundlerTool
         static volatile bool scanFull;
         static volatile int scanDone, scanTotal;
         double scanShownSince = -1;
+        const string ScannedKey = "PackageBundler.ScannedPlace";
+        string scannedPlace;
         VisualElement scanOverlay, scanFill;
         Label scanPercent;
 
@@ -4726,6 +4734,11 @@ namespace PackageBundlerTool
             bool busy;
             lock (scanLock) busy = scanning && scanFull;
             if (busy && (cfg == null || cfg.sources.All(x => x.removed))) busy = false;
+            // 白い幕を出すのは、その場所を初めて調べるときだけ。2 回目からは画面を隠さず裏で調べる（点滅して見えるため）
+            string place = cfg != null ? cfg.watchFolder ?? "" : "";
+            if (busy && place == SessionState.GetString(ScannedKey, "\n")) busy = false;
+            if (!busy && scanShownSince >= 0 && scannedPlace == place) SessionState.SetString(ScannedKey, place);
+            if (busy) scannedPlace = place;
             double now = EditorApplication.timeSinceStartup;
             if (!busy) scanShownSince = -1;
             else if (scanShownSince < 0) scanShownSince = now;
