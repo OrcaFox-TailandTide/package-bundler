@@ -113,9 +113,6 @@ namespace PackageBundlerTool
             ["tip_remove"]     = new[] { "一覧から外す", "Remove from the list" },
             ["btn_build_new"]  = new[] { "まとめパッケージを作成", "Build bundle" },
             ["btn_build_save"] = new[] { "変更を保存", "Save changes" },
-            ["job_save"]       = new[] { "裏で保存しています… {0}%", "Saving in the background… {0}%" },
-            ["job_import"]     = new[] { "裏で準備しています… {0}%", "Preparing in the background… {0}%" },
-            ["tip_job"]        = new[] { "終わるまで、Unity はそのまま使えます", "You can keep using Unity until this finishes" },
             ["btn_build_done"] = new[] { "保存済み", "Saved" },
             ["tip_drag"]       = new[] { "ドラッグで並べ替え", "Drag to reorder" },
             ["btn_undo_remove"] = new[] { "元に戻す", "Undo" },
@@ -609,9 +606,11 @@ namespace PackageBundlerTool
             return true;
         }
 
-        internal static Stream OpenPackage(string path)
+        internal static Stream OpenPackage(string path) { return OpenPackage(File.OpenRead(path)); }
+
+        static Stream OpenPackage(FileStream file)
         {
-            return new GZipStream(new BufferedStream(File.OpenRead(path), 1 << 16), CompressionMode.Decompress);
+            return new GZipStream(new BufferedStream(file, 1 << 16), CompressionMode.Decompress);
         }
 
         static string FirstLine(string s)
@@ -633,16 +632,33 @@ namespace PackageBundlerTool
             var overrides = new Dictionary<(int, int), int>();
             var wanted = new HashSet<string>();
 
+            // 進み具合は、読んだ量で出す（大きいパッケージの途中でも進むように）
+            var sizes = sources.Select(x => new FileInfo(x).Length).ToList();
+            float reported = -1;
+            Action<string, float, float, int, List<int>, FileStream> report = (key, from, to, i, targets, file) =>
+            {
+                if (progress == null) return;
+                double all = 0, done = 0;
+                foreach (var t in targets) { all += sizes[t]; if (t < i) done += sizes[t]; }
+                if (file != null) done += file.Position;
+                float p = from + (to - from) * (float)(done / Math.Max(1, all));
+                if (p < reported + 0.005f) return;
+                reported = p;
+                progress(Txt.F(key, Path.GetFileName(sources[i])), p);
+            };
+            var every = Enumerable.Range(0, n).ToList();
+
             // 1 周目: どのパッケージのどのアセットを採用するか決める
             for (int i = 0; i < n; i++)
             {
-                if (progress != null) progress(Txt.F("prog_scan", Path.GetFileName(sources[i])), 0.3f * i / n);
                 var seen = new HashSet<string>();
-                using (var st = OpenPackage(sources[i]))
+                using (var file = File.OpenRead(sources[i]))
+                using (var st = OpenPackage(file))
                 {
                     var tr = new TarReader(st);
                     while (tr.Next())
                     {
+                        report("prog_scan", 0f, 0.25f, i, every, file);
                         string guid, file;
                         if (!IsFile(tr.Type) || !SplitEntry(tr.Name, out guid, out file)) continue;
                         if (seen.Add(guid))
@@ -699,15 +715,17 @@ namespace PackageBundlerTool
                 {
                     var written = new HashSet<string>();
                     var used = new HashSet<int>(winner.Values);
+                    var targets = every.Where(used.Contains).ToList();
                     for (int i = 0; i < n; i++)
                     {
                         if (!used.Contains(i)) continue;
-                        if (progress != null) progress(Txt.F("prog_write", Path.GetFileName(sources[i])), 0.3f + 0.7f * i / n);
-                        using (var st = OpenPackage(sources[i]))
+                        using (var file = File.OpenRead(sources[i]))
+                        using (var st = OpenPackage(file))
                         {
                             var tr = new TarReader(st);
                             while (tr.Next())
                             {
+                                report("prog_write", 0.25f, 1f, i, targets, file);
                                 string guid, file;
                                 if (!IsFile(tr.Type) || !SplitEntry(tr.Name, out guid, out file)) continue;
                                 int w;
@@ -918,7 +936,7 @@ namespace PackageBundlerTool
     internal static class BundleJob
     {
         public static bool Running { get; private set; }
-        public static string Key { get; private set; }   // 何をしているか（ボタンに出す文字）
+        public static string Key { get; private set; }   // 何をしているか（どのボタンの場所にバーを出すか）
         static volatile float value;
         static volatile bool cancel;
 
@@ -933,7 +951,7 @@ namespace PackageBundlerTool
             };
         }
 
-        public static string Label { get { return Txt.F(Key, Mathf.FloorToInt(value * 100)); } }
+        public static float Value { get { return value; } }
 
         public static void Report(string msg, float p)
         {
@@ -3086,6 +3104,7 @@ namespace PackageBundlerTool
 
         // まとめる
         VisualElement sourcesBox, logSection;
+        VisualElement saveBar, importBar;
         Label dropZone, logLabel, badge, importCountLabel;
         VisualElement dropOverlay;
         Button buildButton, revealButton, logHeader;
@@ -3363,6 +3382,7 @@ namespace PackageBundlerTool
             buildButton = new Button(async () => await DoBuild());
             buildButton.AddToClassList("pop-btn");
             footer.Add(buildButton);
+            saveBar = NewBar(footer);
 
             badge = l10n.Text(new Label(), "badge_done");
             badge.AddToClassList("pop-badge");
@@ -3468,7 +3488,20 @@ namespace PackageBundlerTool
             importButton = new Button(ImportToProject);
             importButton.AddToClassList("pop-btn");
             footer.Add(importButton);
+            importBar = NewBar(footer);
             return footer;
+        }
+
+        static VisualElement NewBar(VisualElement parent)
+        {
+            var bar = new VisualElement();
+            bar.AddToClassList("pop-job-bar");
+            bar.style.display = DisplayStyle.None;
+            var fill = new VisualElement();
+            fill.AddToClassList("pop-job-fill");
+            bar.Add(fill);
+            parent.Add(bar);
+            return bar;
         }
 
         // ---- 設定
@@ -3764,7 +3797,6 @@ namespace PackageBundlerTool
             {
                 buildButton.SetEnabled(false);
                 buildButton.EnableInClassList("pop-btn--done", false);
-                buildButton.tooltip = Txt.Tr("tip_job");
             }
             DrawJob();
             revealButton.style.display = File.Exists(cfg.outputPath) ? DisplayStyle.Flex : DisplayStyle.None;
@@ -3837,11 +3869,20 @@ namespace PackageBundlerTool
             DrawJob();
         }
 
-        /// <summary>裏で書き出している間は、押したボタンに進み具合を出す</summary>
+        /// <summary>裏で書き出している間は、押したボタンの場所に進み具合のバーを出す</summary>
         void DrawJob()
         {
-            if (!BundleJob.Running || buildButton == null || importButton == null) return;
-            (BundleJob.Key == "job_save" ? buildButton : importButton).text = BundleJob.Label;
+            DrawBar(buildButton, saveBar, "job_save");
+            DrawBar(importButton, importBar, "job_import");
+        }
+
+        static void DrawBar(Button button, VisualElement bar, string key)
+        {
+            if (button == null || bar == null) return;
+            bool on = BundleJob.Running && BundleJob.Key == key;
+            button.style.display = on ? DisplayStyle.None : DisplayStyle.Flex;
+            bar.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
+            if (on) bar[0].style.width = Length.Percent(BundleJob.Value * 100);
         }
 
         List<BundlerSource> SelectedSources()
@@ -4347,7 +4388,7 @@ namespace PackageBundlerTool
         }
 
         /// <summary>srcs を合成して、裏で outPath に書き出す。結果のログを返す（できなかったら知らせて null）</summary>
-        /// <param name="key">ボタンに出す文字（job_…）</param>
+        /// <param name="key">job_save（まとめパッケージの保存）か job_import（インポートの準備）</param>
         /// <param name="prepare">書き出す前に裏で行うこと（zip から取り出して srcs を置き換えるなど）</param>
         static async System.Threading.Tasks.Task<string> BuildTo(BundlerConfig cfg, List<string> srcs, string outPath, string key, Action prepare = null)
         {

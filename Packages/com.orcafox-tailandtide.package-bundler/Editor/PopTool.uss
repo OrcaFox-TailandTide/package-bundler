@@ -841,3 +841,18 @@
     color: #3A2E2A;
     margin: 4px 0 8px 0;
 }
+
+/* ---- 保存中の進み具合（ボタンと同じ場所・同じ高さ） ---- */
+.pop-root .pop-job-bar {
+    height: 34px;
+    margin: 6px 0 2px 0;
+    border-radius: 12px;
+    background-color: #FFE8D6;
+    overflow: hidden;
+}
+.pop-root .pop-job-fill {
+    height: 100%;
+    width: 0;
+    border-radius: 12px;
+    background-color: #F26B1D;
+}
