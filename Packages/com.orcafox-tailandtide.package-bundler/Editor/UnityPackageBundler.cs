@@ -126,6 +126,9 @@ namespace PackageBundlerTool
             ["upd_failed"]     = new[] { "読み込めなかったので確認していません:\n{0}", "Could not be read, so not checked:\n{0}" },
             ["upd_error"]      = new[] { "確認に失敗しました。\n{0}", "The check failed.\n{0}" },
             ["upd_btn"]        = new[] { "インポート（{0} 個）", "Import ({0})" },
+            ["upd_later"]      = new[] { "あとで", "Later" },
+            ["upd_skip"]       = new[] { "この更新は、起動時にもう出さない", "Don't show these updates at startup again" },
+            ["toggle_notify"]  = new[] { "Unity の起動時に、更新版があればポップアップで知らせる", "Show a popup at Unity startup when there are updates" },
             ["upd_btn_wait"]   = new[] { "確認しています…", "Checking…" },
             ["upd_ph_read"]    = new[] { "まとめパッケージの中身を読んでいます…", "Reading the bundle…" },
             ["upd_ph_project"] = new[] { "プロジェクトの中身と比べています…", "Comparing with this project…" },
@@ -2273,10 +2276,11 @@ namespace PackageBundlerTool
         }
     }
 
-    // ================================================================== 「更新版だけインポート」の画面
-    internal class UpdateImportWindow : EditorWindow
+    // ================================================================== 更新版があるかの確認
+    /// <summary>プロジェクトに入っている版より、まとめパッケージの方が新しいものを探す（画面からも、起動時の確認からも使う）</summary>
+    internal class UpdateCheck
     {
-        class Item
+        public class Item
         {
             public BundlerSource src;
             public Dictionary<Guid, ulong> map;       // このパッケージから入るファイル
@@ -2286,93 +2290,12 @@ namespace PackageBundlerTool
             public bool on, failed;
         }
 
-        List<BundlerSource> sources;
-        string presetName, watch;
-        StyleSheet style;
-        List<Item> items = new List<Item>();
-        bool checking;
-        int run;
-        string error;
-
         // 進み具合（裏のスレッドから書き換える）
-        volatile string phase = "";
-        long bytesDone, bytesTotal;
-        double phaseStart;
+        public volatile string phase = "upd_ph_read";
+        public long bytesDone, bytesTotal;
+        public double phaseStart = OriginIndex.Now;
+        string watch;
 
-        VisualElement busyBox, fill, listBox;
-        Label busyTitle, busyEta;
-        Button importButton;
-
-        /// <param name="presetSources">選択中のプリセットで入れるもの（一覧の順 = 上が優先）</param>
-        /// <param name="style">メインの画面と同じ USS。ファイル名と違う名前のクラスからはスクリプトの場所が分からないので、渡してもらう</param>
-        public static void Open(List<BundlerSource> presetSources, string presetName, string watch, StyleSheet style)
-        {
-            foreach (var old in Resources.FindObjectsOfTypeAll<UpdateImportWindow>()) old.Close();
-            var w = CreateInstance<UpdateImportWindow>();
-            w.titleContent = new GUIContent(Txt.Tr("btn_updates"));
-            w.sources = presetSources;
-            w.presetName = presetName;
-            w.watch = watch;
-            w.style = style;
-            w.minSize = new Vector2(420, 420);
-            w.ShowUtility();
-        }
-
-        void OnEnable() { EditorApplication.update += Tick; }
-        void OnDisable() { EditorApplication.update -= Tick; run++; }
-        void OnFocus() { JaFont.Check(); }
-
-        void CreateGUI()
-        {
-            // スクリプトの再コンパイルで中身が消えたら閉じる（開き直せば確認し直せる）
-            if (sources == null) { EditorApplication.delayCall += () => { if (this != null) Close(); }; return; }
-            var root = rootVisualElement;
-            if (style != null) root.styleSheets.Add(style);
-            root.AddToClassList("pop-root");
-            JaFont.Apply(root);
-
-            var title = new Label(Txt.Tr("btn_updates"));
-            title.AddToClassList("pop-title");
-            root.Add(title);
-            var sub = new Label(Txt.Tr("upd_msg"));
-            sub.AddToClassList("pop-upd-text");
-            root.Add(sub);
-            var preset = new Label(Txt.F("upd_preset", presetName));
-            preset.AddToClassList("pop-count");
-            root.Add(preset);
-
-            busyBox = new VisualElement();
-            busyBox.AddToClassList("pop-upd-busy");
-            busyTitle = new Label();
-            busyTitle.AddToClassList("pop-scan-title");
-            var track = new VisualElement();
-            track.AddToClassList("pop-scan-track");
-            fill = new VisualElement();
-            fill.AddToClassList("pop-scan-fill");
-            track.Add(fill);
-            busyEta = new Label();
-            busyEta.AddToClassList("pop-scan-note");
-            busyBox.Add(busyTitle);
-            busyBox.Add(track);
-            busyBox.Add(busyEta);
-            root.Add(busyBox);
-
-            var scroll = new ScrollView(ScrollViewMode.Vertical);
-            scroll.AddToClassList("pop-scroll");
-            listBox = scroll.contentContainer;
-            root.Add(scroll);
-
-            var footer = new VisualElement();
-            footer.AddToClassList("pop-footer");
-            importButton = new Button(Import);
-            importButton.AddToClassList("pop-btn");
-            footer.Add(importButton);
-            root.Add(footer);
-
-            StartCheck();
-        }
-
-        // -------------------------------------------------------------- 確認
         void Phase(string key, long total)
         {
             phase = key;
@@ -2383,50 +2306,37 @@ namespace PackageBundlerTool
 
         void Step(long n) { System.Threading.Interlocked.Add(ref bytesDone, n); }
 
-        async void StartCheck()
+        /// <summary>メインのスレッドで呼ぶ（重いところは裏で動く）。途中でやめたら null</summary>
+        public async System.Threading.Tasks.Task<List<Item>> Run(List<BundlerSource> sources, string watch, Func<bool> cancelled)
         {
-            int my = ++run;
-            checking = true; error = null;
-            Phase("upd_ph_read", 0);
-            Draw();
-            try
+            this.watch = watch;
+            var list = sources.Select(s => new Item { src = s }).ToList();
+            // 1. まとめパッケージに入っているものの中身を読む
+            await System.Threading.Tasks.Task.Run(() => ReadSources(list));
+            if (cancelled()) return null;
+
+            // 2. プロジェクトでの場所を調べる（Unity の機能なので裏ではできない）
+            var pathOf = new Dictionary<Guid, string>();
+            foreach (var it in list) if (it.map != null) Locate(it.map.Keys, pathOf);
+
+            // 3. プロジェクトのファイルと比べ、違うものは手元にあるほかの版も調べる
+            var project = new Dictionary<Guid, ulong>();
+            await System.Threading.Tasks.Task.Run(() =>
             {
-                var list = sources.Select(s => new Item { src = s }).ToList();
-                // 1. まとめパッケージに入っているものの中身を読む
-                await System.Threading.Tasks.Task.Run(() => ReadSources(list));
-                if (my != run) return;
+                HashProject(pathOf, project);
+                ReadVersions(list, project);
+            });
+            if (cancelled()) return null;
 
-                // 2. プロジェクトでの場所を調べる（Unity の機能なので裏ではできない）
-                var pathOf = new Dictionary<Guid, string>();
-                foreach (var it in list) if (it.map != null) Locate(it.map.Keys, pathOf);
-
-                // 3. プロジェクトのファイルと比べ、違うものは手元にあるほかの版も調べる
-                var project = new Dictionary<Guid, ulong>();
-                await System.Threading.Tasks.Task.Run(() =>
-                {
-                    HashProject(pathOf, project);
-                    ReadVersions(list, project);
-                });
-                if (my != run) return;
-
-                var editable = new HashSet<Guid>(pathOf.Where(kv => UpdateJudge.IsEditable(kv.Value)).Select(kv => kv.Key));
-                var log = ImportLog.Load();
-                foreach (var it in list.Where(x => x.map != null))
-                {
-                    foreach (var k in it.known) Locate(k.map.Keys, pathOf);
-                    it.verdict = JudgeOne(it, list, project, pathOf, editable, log);
-                    it.on = it.verdict.kind == UpdateJudge.Kind.Update;
-                }
-                items = list;
-            }
-            catch (Exception e)
+            var editable = new HashSet<Guid>(pathOf.Where(kv => UpdateJudge.IsEditable(kv.Value)).Select(kv => kv.Key));
+            var log = ImportLog.Load();
+            foreach (var it in list.Where(x => x.map != null))
             {
-                if (my != run) return;
-                error = e.Message;
-                Debug.LogException(e);
+                foreach (var k in it.known) Locate(k.map.Keys, pathOf);
+                it.verdict = JudgeOne(it, list, project, pathOf, editable, log);
+                it.on = it.verdict.kind == UpdateJudge.Kind.Update;
             }
-            checking = false;
-            Draw();
+            return list;
         }
 
         static void Locate(IEnumerable<Guid> guids, Dictionary<Guid, string> pathOf)
@@ -2547,15 +2457,213 @@ namespace PackageBundlerTool
                 && string.Equals(rec.path, it.src.path, StringComparison.OrdinalIgnoreCase);
             return UpdateJudge.Judge(it.map, project, editable, it.known, same);
         }
+    }
+
+    /// <summary>Unity を起動したときに 1 回だけ裏で確認して、更新版があるときだけポップアップを出す</summary>
+    [InitializeOnLoad]
+    internal static class UpdateNotice
+    {
+        const string DoneKey = "PackageBundler.StartupChecked";
+        const string PrefOn = "PackageBundler.NotifyUpdates";
+        static string PrefSkip { get { return "PackageBundler.SkipNotice." + Application.dataPath; } }
+        static double readyAt = -1;
+
+        public static bool Enabled
+        {
+            get { return EditorPrefs.GetBool(PrefOn, true); }
+            set { EditorPrefs.SetBool(PrefOn, value); }
+        }
+
+        static UpdateNotice()
+        {
+            if (!Application.isBatchMode && !SessionState.GetBool(DoneKey, false)) EditorApplication.update += Wait;
+        }
+
+        // 起動直後の読み込みが落ち着くまで待つ
+        static void Wait()
+        {
+            if (EditorApplication.isCompiling || EditorApplication.isUpdating || EditorApplication.isPlayingOrWillChangePlaymode) { readyAt = -1; return; }
+            double now = EditorApplication.timeSinceStartup;
+            if (readyAt < 0) readyAt = now + 5;
+            if (now < readyAt) return;
+            EditorApplication.update -= Wait;
+            Check();
+        }
+
+        // 途中で再コンパイルが入ったら、終わったことにならないので次に確認し直す
+        static async void Check()
+        {
+            try
+            {
+                if (Enabled)
+                {
+                    var cfg = BundlerConfigStore.Load();
+                    // 比べる相手は保存したまとめパッケージ。保存していない変更があるときは出さない
+                    if (UnityPackageBundler.IsSaved(cfg))
+                    {
+                        string preset;
+                        var sources = UnityPackageBundler.PresetSources(cfg, out preset);
+                        var list = await new UpdateCheck().Run(sources, cfg.watchFolder, () => false);
+                        var key = Key(list);
+                        bool open = Resources.FindObjectsOfTypeAll<UpdateImportWindow>().Length > 0;
+                        if (key.Length > 0 && key != EditorPrefs.GetString(PrefSkip, "") && !open)
+                            UpdateImportWindow.Open(sources, preset, cfg.watchFolder, list);
+                    }
+                }
+            }
+            catch (Exception e) { Debug.LogWarning("[PackageBundler] " + Txt.F("upd_error", e.Message)); }
+            SessionState.SetBool(DoneKey, true);
+        }
+
+        /// <summary>見つかった更新版の組み合わせ。どれかが新しくなると変わる</summary>
+        public static string Key(List<UpdateCheck.Item> items)
+        {
+            return string.Join("|", items.Where(x => x.verdict != null && x.verdict.kind == UpdateJudge.Kind.Update)
+                .Select(x => x.src.id + ":" + Path.GetFileName(x.src.path) + ":" + ZipUtil.TimeOf(x.src.path).Ticks).OrderBy(x => x, StringComparer.Ordinal));
+        }
+
+        public static void Skip(List<UpdateCheck.Item> items, bool on) { EditorPrefs.SetString(PrefSkip, on ? Key(items) : ""); }
+    }
+
+    // ================================================================== 「更新版だけインポート」の画面
+    internal class UpdateImportWindow : EditorWindow
+    {
+        List<BundlerSource> sources;
+        string presetName, watch;
+        bool auto;                                    // 起動時の確認で出したポップアップ
+        List<UpdateCheck.Item> items = new List<UpdateCheck.Item>();
+        UpdateCheck check;
+        bool checking;
+        int run;
+        string error;
+
+        VisualElement busyBox, fill, listBox;
+        Label busyTitle, busyEta;
+        Button importButton;
+
+        /// <param name="presetSources">選択中のプリセットで入れるもの（一覧の順 = 上が優先）</param>
+        /// <param name="found">起動時の確認で見つかったもの（もう確認が済んでいるとき）</param>
+        public static void Open(List<BundlerSource> presetSources, string presetName, string watch, List<UpdateCheck.Item> found = null)
+        {
+            foreach (var old in Resources.FindObjectsOfTypeAll<UpdateImportWindow>()) old.Close();
+            var w = CreateInstance<UpdateImportWindow>();
+            w.titleContent = new GUIContent(Txt.Tr("btn_updates"));
+            w.sources = presetSources;
+            w.presetName = presetName;
+            w.watch = watch;
+            w.auto = found != null;
+            if (found != null) w.items = found;
+            w.minSize = new Vector2(420, 420);
+            w.ShowUtility();
+        }
+
+        void OnEnable() { EditorApplication.update += Tick; }
+        void OnDisable() { EditorApplication.update -= Tick; run++; }
+        void OnFocus() { JaFont.Check(); }
+
+        void CreateGUI()
+        {
+            // スクリプトの再コンパイルで中身が消えたら閉じる（開き直せば確認し直せる）
+            if (sources == null) { EditorApplication.delayCall += () => { if (this != null) Close(); }; return; }
+            var root = rootVisualElement;
+            var style = UnityPackageBundler.SharedStyle();
+            if (style != null) root.styleSheets.Add(style);
+            root.AddToClassList("pop-root");
+            JaFont.Apply(root);
+
+            var title = new Label(Txt.Tr("btn_updates"));
+            title.AddToClassList("pop-title");
+            root.Add(title);
+            var sub = new Label(Txt.Tr("upd_msg"));
+            sub.AddToClassList("pop-upd-text");
+            root.Add(sub);
+            var preset = new Label(Txt.F("upd_preset", presetName));
+            preset.AddToClassList("pop-count");
+            root.Add(preset);
+
+            busyBox = new VisualElement();
+            busyBox.AddToClassList("pop-upd-busy");
+            busyTitle = new Label();
+            busyTitle.AddToClassList("pop-scan-title");
+            var track = new VisualElement();
+            track.AddToClassList("pop-scan-track");
+            fill = new VisualElement();
+            fill.AddToClassList("pop-scan-fill");
+            track.Add(fill);
+            busyEta = new Label();
+            busyEta.AddToClassList("pop-scan-note");
+            busyBox.Add(busyTitle);
+            busyBox.Add(track);
+            busyBox.Add(busyEta);
+            root.Add(busyBox);
+
+            var scroll = new ScrollView(ScrollViewMode.Vertical);
+            scroll.AddToClassList("pop-scroll");
+            listBox = scroll.contentContainer;
+            root.Add(scroll);
+
+            var footer = new VisualElement();
+            footer.AddToClassList("pop-footer");
+            if (auto)
+            {
+                var skipRow = new VisualElement();
+                skipRow.AddToClassList("pop-row");
+                skipRow.AddToClassList("pop-toggle-row");
+                var skip = new Toggle();
+                skip.RegisterValueChangedCallback(e => UpdateNotice.Skip(items, e.newValue));
+                var skipLabel = new Label(Txt.Tr("upd_skip"));
+                skipLabel.AddToClassList("pop-toggle-label");
+                skipLabel.RegisterCallback<ClickEvent>(e => skip.value = !skip.value);
+                skipRow.Add(skip);
+                skipRow.Add(skipLabel);
+                footer.Add(skipRow);
+            }
+            importButton = new Button(Import);
+            importButton.AddToClassList("pop-btn");
+            footer.Add(importButton);
+            if (auto)
+            {
+                var later = new Button(Close) { text = Txt.Tr("upd_later") };
+                later.AddToClassList("pop-link");
+                later.AddToClassList("pop-link--center");
+                footer.Add(later);
+            }
+            root.Add(footer);
+
+            if (items.Count > 0) Draw(); else StartCheck();
+        }
+
+        // -------------------------------------------------------------- 確認
+        async void StartCheck()
+        {
+            int my = ++run;
+            checking = true; error = null;
+            check = new UpdateCheck();
+            Draw();
+            try
+            {
+                var list = await check.Run(sources, watch, () => my != run);
+                if (list == null) return;
+                items = list;
+            }
+            catch (Exception e)
+            {
+                if (my != run) return;
+                error = e.Message;
+                Debug.LogException(e);
+            }
+            checking = false;
+            Draw();
+        }
 
         // -------------------------------------------------------------- 表示
         void Tick()
         {
-            if (!checking || busyBox == null) return;
-            long total = System.Threading.Interlocked.Read(ref bytesTotal), done = System.Threading.Interlocked.Read(ref bytesDone);
-            busyTitle.text = Txt.Tr(phase);
+            if (!checking || check == null || busyBox == null) return;
+            long total = System.Threading.Interlocked.Read(ref check.bytesTotal), done = System.Threading.Interlocked.Read(ref check.bytesDone);
+            busyTitle.text = Txt.Tr(check.phase);
             fill.style.width = Length.Percent(total > 0 ? Mathf.Clamp01((float)done / total) * 100f : 0f);
-            double t = OriginIndex.Now - phaseStart;
+            double t = OriginIndex.Now - check.phaseStart;
             busyEta.text = total <= 0 ? "" : done <= 0 || t < 5 ? Txt.Tr("proj_eta_calc")
                 : ProjectPickWindow.EtaText(t * (total - done) / done);
         }
@@ -2611,7 +2719,7 @@ namespace PackageBundlerTool
             parent.Add(l);
         }
 
-        void Row(VisualElement card, Item it, string note)
+        void Row(VisualElement card, UpdateCheck.Item it, string note)
         {
             var row = new VisualElement();
             row.AddToClassList("pop-row");
@@ -3122,6 +3230,7 @@ namespace PackageBundlerTool
                 var p = EditorUtility.OpenFolderPanel(Txt.Tr("pick_watch"), cfg.watchFolder, "");
                 if (!string.IsNullOrEmpty(p)) { cfg.watchFolder = Norm(p); Save(); RefreshAll(); }
             });
+            ToggleRow(card, "toggle_notify", UpdateNotice.Enabled, v => UpdateNotice.Enabled = v).parent.AddToClassList("pop-option-row");
 
         }
 
@@ -3153,6 +3262,13 @@ namespace PackageBundlerTool
             box.Add(en);
             Mark();
             return box;
+        }
+
+        /// <summary>この画面以外で使う PopTool.uss。GUID は .unitypackage 版も VCC 版も同じ</summary>
+        internal static StyleSheet SharedStyle()
+        {
+            var path = AssetDatabase.GUIDToAssetPath("e4a6c8e0b2d44f6a8c0e2a4c6e8b0d52");
+            return string.IsNullOrEmpty(path) ? null : AssetDatabase.LoadAssetAtPath<StyleSheet>(path);
         }
 
         StyleSheet LoadStyle()
@@ -3990,7 +4106,7 @@ namespace PackageBundlerTool
         void OpenUpdates()
         {
             var preset = SelectedPreset;
-            UpdateImportWindow.Open(SelectedSources(), preset == null ? Txt.Tr("preset_all") : preset.name, cfg.watchFolder, LoadStyle());
+            UpdateImportWindow.Open(SelectedSources(), preset == null ? Txt.Tr("preset_all") : preset.name, cfg.watchFolder);
         }
 
         /// <summary>このツールのフォルダ（スクリプトと USS）を、親フォルダごと同梱用に集める</summary>
@@ -4035,7 +4151,25 @@ namespace PackageBundlerTool
             return x;
         }
 
-        string Signature()
+        /// <summary>まとめパッケージが作ってあって、保存していない変更がないか</summary>
+        internal static bool IsSaved(BundlerConfig cfg)
+        {
+            return !string.IsNullOrEmpty(cfg.outputPath) && File.Exists(cfg.outputPath)
+                && !cfg.sources.Any(x => x.removed) && cfg.lastBuildSignature == Signature(cfg);
+        }
+
+        /// <summary>このプロジェクトで選んでいるプリセットで入れるもの</summary>
+        internal static List<BundlerSource> PresetSources(BundlerConfig cfg, out string presetName)
+        {
+            var id = EditorPrefs.GetString(PrefPreset, "");
+            var preset = string.IsNullOrEmpty(id) ? null : cfg.presets.FirstOrDefault(p => p.id == id);
+            presetName = preset == null ? Txt.Tr("preset_all") : preset.name;
+            return cfg.sources.Where(s => s.Live && (preset == null || !preset.off.Contains(s.id))).ToList();
+        }
+
+        string Signature() { return Signature(cfg); }
+
+        static string Signature(BundlerConfig cfg)
         {
             var sb = new StringBuilder();
             foreach (var s in cfg.sources.Where(x => x.Live))
