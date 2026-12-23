@@ -2288,6 +2288,7 @@ namespace PackageBundlerTool
 
         List<BundlerSource> sources;
         string presetName, watch;
+        StyleSheet style;
         List<Item> items = new List<Item>();
         bool checking;
         int run;
@@ -2303,7 +2304,8 @@ namespace PackageBundlerTool
         Button importButton;
 
         /// <param name="presetSources">選択中のプリセットで入れるもの（一覧の順 = 上が優先）</param>
-        public static void Open(List<BundlerSource> presetSources, string presetName, string watch)
+        /// <param name="style">メインの画面と同じ USS。ファイル名と違う名前のクラスからはスクリプトの場所が分からないので、渡してもらう</param>
+        public static void Open(List<BundlerSource> presetSources, string presetName, string watch, StyleSheet style)
         {
             foreach (var old in Resources.FindObjectsOfTypeAll<UpdateImportWindow>()) old.Close();
             var w = CreateInstance<UpdateImportWindow>();
@@ -2311,6 +2313,7 @@ namespace PackageBundlerTool
             w.sources = presetSources;
             w.presetName = presetName;
             w.watch = watch;
+            w.style = style;
             w.minSize = new Vector2(420, 420);
             w.ShowUtility();
         }
@@ -2324,7 +2327,6 @@ namespace PackageBundlerTool
             // スクリプトの再コンパイルで中身が消えたら閉じる（開き直せば確認し直せる）
             if (sources == null) { EditorApplication.delayCall += () => { if (this != null) Close(); }; return; }
             var root = rootVisualElement;
-            var style = UnityPackageBundler.LoadStyle(this);
             if (style != null) root.styleSheets.Add(style);
             root.AddToClassList("pop-root");
             JaFont.Apply(root);
@@ -2786,7 +2788,7 @@ namespace PackageBundlerTool
             l10n = new PopL10n(Txt.T);
 
             var root = rootVisualElement;
-            var style = LoadStyle(this);
+            var style = LoadStyle();
             if (style != null) root.styleSheets.Add(style);
             root.AddToClassList("pop-root");
             JaFont.Apply(root);
@@ -3153,9 +3155,9 @@ namespace PackageBundlerTool
             return box;
         }
 
-        internal static StyleSheet LoadStyle(EditorWindow w)
+        StyleSheet LoadStyle()
         {
-            var script = MonoScript.FromScriptableObject(w);
+            var script = MonoScript.FromScriptableObject(this);
             var dir = Path.GetDirectoryName(AssetDatabase.GetAssetPath(script));
             if (string.IsNullOrEmpty(dir)) return null;
             return AssetDatabase.LoadAssetAtPath<StyleSheet>(Path.Combine(dir, "PopTool.uss").Replace('\\', '/'));
@@ -3988,7 +3990,7 @@ namespace PackageBundlerTool
         void OpenUpdates()
         {
             var preset = SelectedPreset;
-            UpdateImportWindow.Open(SelectedSources(), preset == null ? Txt.Tr("preset_all") : preset.name, cfg.watchFolder);
+            UpdateImportWindow.Open(SelectedSources(), preset == null ? Txt.Tr("preset_all") : preset.name, cfg.watchFolder, LoadStyle());
         }
 
         /// <summary>このツールのフォルダ（スクリプトと USS）を、親フォルダごと同梱用に集める</summary>
