@@ -1029,9 +1029,8 @@ namespace PackageBundlerTool
                 var e = za.Entries.FirstOrDefault(x => x.FullName == entryName);
                 if (e == null) throw new FileNotFoundException(entryName);
                 // 同じ zip に同じ名前のものがほかにもあれば、zip の中のフォルダ名で分ける
-                if (za.Entries.Count(x => string.Equals(Path.GetFileName(x.FullName.Replace('\\', '/')), name, StringComparison.OrdinalIgnoreCase)
-                    && !x.FullName.StartsWith("__MACOSX/", StringComparison.OrdinalIgnoreCase)) > 1)
-                    dir = Path.Combine(dir, SubDir(entryName));
+                var label = InnerLabel(entryName, za.Entries.Select(x => x.FullName).Where(x => !x.StartsWith("__MACOSX/", StringComparison.OrdinalIgnoreCase)));
+                if (label != null) dir = Path.Combine(dir, SubDir(entryName, label));
                 // 同じ名前の別の zip から取り出したものが残っていれば、上書きしないで別の場所に置く
                 var time = File.GetLastWriteTimeUtc(zip);
                 var baseDir = dir;
@@ -1051,16 +1050,38 @@ namespace PackageBundlerTool
             return dst;
         }
 
-        /// <summary>zip の中のフォルダを 1 つの短い名前にする（長いと Windows で開けないので、末尾だけ残して番号で区別する）</summary>
-        static string SubDir(string entryName)
+        static string FolderOf(string entryName)
         {
-            var inner = entryName.Replace('\\', '/');
-            inner = inner.Substring(0, Math.Max(0, inner.LastIndexOf('/')));
+            var e = entryName.Replace('\\', '/');
+            return e.Substring(0, Math.Max(0, e.LastIndexOf('/')));
+        }
+
+        /// <summary>
+        /// 同じ zip に同じ名前のパッケージが 2 つ以上あるときに、区別するための短い名前（zip の中のフォルダ）。1 つだけなら null。
+        /// 長いフォルダ名は途中を省く（長いと Windows で開けない）。省いて同じになったら番号を付ける
+        /// </summary>
+        static string InnerLabel(string entryName, IEnumerable<string> entries)
+        {
+            Func<string, string> nameOf = x => { x = x.Replace('\\', '/'); return x.Substring(x.LastIndexOf('/') + 1); };
+            var name = nameOf(entryName);
+            var same = entries.Where(x => string.Equals(nameOf(x), name, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (same.Count < 2) return null;
+            Func<string, string> shorten = x =>
+            {
+                var f = FolderOf(x).Replace('/', '_').Trim();
+                return f.Length <= 40 ? f : f.Substring(0, 19) + "…" + f.Substring(f.Length - 20);
+            };
+            var label = shorten(entryName);
+            var alike = same.Where(x => string.Equals(shorten(x), label, StringComparison.OrdinalIgnoreCase)).OrderBy(x => x, StringComparer.Ordinal).ToList();
+            return alike.Count < 2 ? label : label + " #" + (alike.IndexOf(entryName) + 1);
+        }
+
+        /// <summary>取り出し先のフォルダ名。zip の中のどのフォルダのものか、番号で必ず区別する</summary>
+        static string SubDir(string entryName, string label)
+        {
             uint h = 2166136261;
-            foreach (var c in inner) h = unchecked((h ^ c) * 16777619);
-            var tail = Safe(inner.Replace('/', '_'));
-            if (tail.Length > 40) tail = tail.Substring(tail.Length - 40);
-            return (tail.Trim() + "_" + h.ToString("x8")).TrimStart('_');
+            foreach (var c in FolderOf(entryName)) h = unchecked((h ^ c) * 16777619);
+            return (Safe(label).Trim() + "_" + h.ToString("x8")).TrimStart('_');
         }
 
         public static string Safe(string name)
@@ -1097,12 +1118,7 @@ namespace PackageBundlerTool
             {
                 if (IsRef(path))
                 {
-                    var entry = EntryOf(path).Replace('\\', '/');
-                    int i = entry.LastIndexOf('/');
-                    if (i <= 0) return "";
-                    var name = entry.Substring(i);
-                    return ListPackages(ZipOf(path)).Count(x => ("/" + EntryOf(x).Replace('\\', '/')).EndsWith(name, StringComparison.OrdinalIgnoreCase)) > 1
-                        ? entry.Substring(0, i).Replace('/', '_') : "";
+                    return InnerLabel(EntryOf(path), ListPackages(ZipOf(path)).Select(EntryOf)) ?? "";
                 }
                 if (!IsExtracted(path) || IsProjectExport(path)) return "";
                 var dirs = ExtractDirs(path);
