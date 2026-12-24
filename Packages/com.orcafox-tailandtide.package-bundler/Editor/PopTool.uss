@@ -18,6 +18,7 @@
 /* ---- ヘッダー ---- */
 .pop-header {
     flex-direction: row;
+    flex-shrink: 0;
     align-items: center;
     margin-bottom: 10px;
 }
@@ -513,12 +514,7 @@
     translate: 0 0;
 }
 
-/* ---- ログ・補足 ---- */
-.pop-root .pop-log {
-    white-space: normal;
-    padding: 4px 2px;
-    font-size: 12px;
-}
+/* ---- 補足 ---- */
 .pop-root .pop-note {
     font-size: 12px;
     white-space: normal;
@@ -531,38 +527,6 @@
     height: 1px;
     margin: 10px 0 6px 0;
     background-color: #FFE0C7;
-}
-
-/* ---- 一番下: 前回の結果（開閉） ---- */
-.pop-log-section {
-    flex-shrink: 0;
-    margin-top: 8px;
-    background-color: #FFFFFF;
-    border-width: 2px;
-    border-color: #FFE0C7;
-    border-radius: 12px;
-    padding: 2px 8px;
-}
-.pop-log-header {
-    height: 26px;
-    margin: 0;
-    padding: 0 4px;
-    border-width: 0;
-    background-color: rgba(0, 0, 0, 0);
-    color: #C9530F;
-    font-size: 12px;
-    -unity-font-style: bold;
-    -unity-text-align: middle-left;
-}
-.pop-log-header:hover {
-    color: #F26B1D;
-}
-.pop-root .pop-log-section .pop-log {
-    max-height: 140px;
-    overflow: hidden;
-    padding: 2px 4px 8px 4px;
-    border-top-width: 1px;
-    border-color: #FFE0C7;
 }
 
 /* ---- 追加の並び ---- */
@@ -821,4 +785,104 @@
     font-size: 11px;
     -unity-text-align: middle-center;
     white-space: normal;
+}
+
+/* ---- 更新版のお知らせの画面 ---- */
+.pop-root .pop-upd-text {
+    white-space: normal;
+    font-size: 12px;
+    color: #6E5E54;
+}
+.pop-upd-line {
+    flex-direction: row;
+    align-items: center;
+}
+.pop-root .pop-upd-name {
+    flex-shrink: 1;
+    white-space: normal;
+    margin: 0 0 0 2px;
+    padding: 0;
+    -unity-font-style: bold;
+}
+/* 名前との間は、半角スペースくらい */
+.pop-upd-ver {
+    flex-direction: row;
+    flex-shrink: 0;
+    margin-left: 4px;
+}
+.pop-root .pop-upd-ver-text {
+    flex-shrink: 0;
+    white-space: nowrap;
+    margin: 0;
+    padding: 0;
+}
+.pop-root .pop-upd-ver-text--new {
+    color: #C24E0C;
+}
+.pop-upd-ver--long {
+    flex-shrink: 1;
+    flex-wrap: wrap;
+}
+.pop-root .pop-upd-ver--long .pop-upd-ver-text {
+    flex-shrink: 1;
+    white-space: normal;
+}
+.pop-upd-busy {
+    flex-shrink: 0;
+    margin-bottom: 10px;
+    padding: 12px 16px;
+    border-radius: 14px;
+    background-color: #FFE8D6;
+}
+.pop-root .pop-upd-msg {
+    font-size: 13px;
+    color: #3A2E2A;
+    margin: 4px 0 8px 0;
+}
+
+/* ---- 保存中の進み具合（ボタンと同じ場所・同じ高さ） ---- */
+.pop-root .pop-job-bar {
+    height: 34px;
+    margin: 6px 0 2px 0;
+    border-radius: 12px;
+    background-color: #FFE8D6;
+    overflow: hidden;
+}
+.pop-root .pop-job-fill {
+    height: 100%;
+    width: 0;
+    border-radius: 12px;
+    background-color: #FF9A56;
+}
+.pop-root .pop-job-text {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    margin: 0;
+    padding: 0;
+    color: #3A2E2A;
+    font-size: 13px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+}
+
+/* ---- このツール自身の新しい版のお知らせ（タイトルとタブの間） ---- */
+.pop-root .pop-self-band {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+    margin: 0 0 8px 0;
+    padding: 6px 8px 6px 12px;
+    border-radius: 12px;
+    background-color: #E3F6FD;
+}
+.pop-root .pop-self-text {
+    flex-grow: 1;
+    flex-shrink: 1;
+    white-space: normal;
+    color: #1E3A4C;
+    font-size: 13px;
+    -unity-font-style: bold;
 }
