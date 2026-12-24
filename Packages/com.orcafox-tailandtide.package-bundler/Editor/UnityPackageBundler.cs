@@ -2233,9 +2233,15 @@ namespace PackageBundlerTool
             string b = Clean(to), a = from != null ? Clean(from) : null;
             List<Match> y = Numbers(b), x = a != null ? Numbers(a) : new List<Match>();
             // 名前にも番号が入っていることがあるので（Dress_01_v1.2 など）、違っている番号をバージョンとみなす
-            int k = 0;
+            // 日付も付いているときは、日付でない方を優先する
+            int k;
+            int both = Math.Min(x.Count, y.Count);
             if (x.Count == 0) k = y.Count - 1;
-            else while (k < Math.Min(x.Count, y.Count) - 1 && x[k].Value == y[k].Value) k++;
+            else
+            {
+                var differ = Enumerable.Range(0, both).Where(i => Number(x[i]) != Number(y[i])).ToList();
+                k = differ.Count == 0 ? Math.Max(0, both - 1) : differ.Where(i => !IsDate(y[i].Value)).DefaultIfEmpty(differ[0]).First();
+            }
             if (y.Count == 0 || (x.Count > 0 && Number(x[k]) == Number(y[k])))
             {
                 // 番号では違いを表せない。同じ名前なら日付、違う名前なら名前を並べる
@@ -2249,12 +2255,24 @@ namespace PackageBundlerTool
             head = Regex.Replace(head, @"(?<![A-Za-z])(?i:version|ver|v)$|(?<=[a-z0-9])V(?:er)?$", "");
             var tail = b.Substring(y[k].Index + y[k].Length);
             char[] sep = { ' ', '_', '-', '.', '　' };
-            name = (head.Trim(sep) + " " + tail.Trim(sep)).Trim() + Inner(to);
+            // 版と一緒に変わる日付は、名前に残さない
+            if (a != null)
+            {
+                MatchEvaluator drop = m => a.Contains(m.Value) ? m.Value : "";
+                head = Regex.Replace(head, DatePattern, drop);
+                tail = Regex.Replace(tail, DatePattern, drop);
+            }
+            name = (head.Trim(sep) + " " + tail.Trim(sep)).Trim();
+            if (name.Length == 0) name = b;   // 番号だけの名前
+            name += Inner(to);
             change = from == null ? "Ver." + Number(y[k]) : "Ver." + (x.Count > 0 ? Number(x[k]) : "?") + "→Ver." + Number(y[k]);
         }
 
-        // 番号のかたまり（1.2.3、1_2、75r など）
-        static List<Match> Numbers(string n) { return Regex.Matches(n, @"\d+(?:[._]\d+)*(?:[A-Za-z](?![A-Za-z]))?").Cast<Match>().ToList(); }
+        const string DatePattern = @"(?<!\d)20\d{6}(?!\d)";
+        static bool IsDate(string number) { return Regex.IsMatch(number, "^" + DatePattern + "$"); }
+
+        // 番号のかたまり（1.2.3、1_2、75r など）。後ろに付いた日付は別のかたまりにする
+        static List<Match> Numbers(string n) { return Regex.Matches(n, @"\d+(?:[._](?!20\d{6}(?!\d))\d+)*(?:[A-Za-z](?![A-Za-z]))?").Cast<Match>().ToList(); }
         static string Number(Match m) { return m.Value.Replace('_', '.'); }
         static string Day(string path)
         {
@@ -3177,6 +3195,8 @@ namespace PackageBundlerTool
             label.AddToClassList("pop-upd-name");
             var ver = new Label(change);
             ver.AddToClassList("pop-upd-ver");
+            // 版は途中で折り返さない。名前を並べるときなど、長いものだけは折り返す
+            if (change.StartsWith("→") || change.Length > 28) ver.AddToClassList("pop-upd-ver--long");
             line.Add(label);
             line.Add(ver);
             col.Add(line);
@@ -3200,13 +3220,15 @@ namespace PackageBundlerTool
             return footer;
         }
 
+        public const string StartupName = "pop-startup";
+
         /// <summary>起動時の確認のオン・オフ（「まとめる」タブの設定と同じもの）</summary>
         public static VisualElement StartupToggle(VisualElement footer)
         {
             var row = new VisualElement();
             row.AddToClassList("pop-row");
             row.AddToClassList("pop-toggle-row");
-            var t = new Toggle { value = UpdateNotice.Enabled };
+            var t = new Toggle { value = UpdateNotice.Enabled, name = StartupName };
             t.RegisterValueChangedCallback(e => UpdateNotice.Enabled = e.newValue);
             var label = new Label(Txt.Tr("toggle_notify"));
             label.AddToClassList("pop-toggle-label");
@@ -4148,11 +4170,16 @@ namespace PackageBundlerTool
 
         Toggle notifyToggle;
 
-        /// <summary>お知らせの画面でオン・オフを変えたとき、開いている画面の設定にも反映する</summary>
+        /// <summary>どこかでオン・オフを変えたとき、開いているほかの画面にも反映する</summary>
         internal static void SyncNotify()
         {
             foreach (var w in Resources.FindObjectsOfTypeAll<UnityPackageBundler>())
                 if (w.notifyToggle != null) w.notifyToggle.SetValueWithoutNotify(UpdateNotice.Enabled);
+            foreach (var w in Resources.FindObjectsOfTypeAll<BundleUpdateWindow>().Cast<EditorWindow>().Concat(Resources.FindObjectsOfTypeAll<UpdateImportWindow>()))
+            {
+                var t = w.rootVisualElement.Q<Toggle>(NoticeUi.StartupName);
+                if (t != null) t.SetValueWithoutNotify(UpdateNotice.Enabled);
+            }
         }
 
         Toggle ToggleRow(VisualElement parent, string key, bool value, Action<bool> onChange)

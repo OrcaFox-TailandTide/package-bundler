@@ -799,15 +799,20 @@
 }
 .pop-root .pop-upd-name {
     flex-shrink: 1;
+    min-width: 100px;
     white-space: normal;
     margin-left: 2px;
     -unity-font-style: bold;
 }
 .pop-root .pop-upd-ver {
-    flex-shrink: 1;
-    white-space: normal;
+    flex-shrink: 0;
+    white-space: nowrap;
     margin-left: 12px;
     color: #C9530F;
+}
+.pop-root .pop-upd-ver--long {
+    flex-shrink: 1;
+    white-space: normal;
 }
 .pop-upd-busy {
     flex-shrink: 0;
