@@ -1,6 +1,6 @@
 # Package Bundler 説明書
 
-**バージョン 0.0.2**　／　Author: OrcaFox（Tail＆Tide）
+**バージョン 1.0.0**　／　Author: OrcaFox（Tail＆Tide）
 
 こんなことができる Unity エディタ拡張です！
 
@@ -51,10 +51,10 @@
 
 ### A. .unitypackage で入れる
 
-1. BOOTH でダウンロードした `PackageBundler_v0.0.2.zip` を解凍する
+1. BOOTH でダウンロードした `PackageBundler_v1.0.0.zip` を解凍する
 2. Unity でプロジェクトを開く
 3. メニュー「Assets → Import Package → Custom Package...」を選ぶ
-4. 解凍したフォルダの `PackageBundler_v0.0.2.unitypackage` を選んで「Import」
+4. 解凍したフォルダの `PackageBundler_v1.0.0.unitypackage` を選んで「Import」
 
 ファイルを Unity の「Project」ウィンドウにドラッグ＆ドロップしても入れられます。
 
@@ -341,7 +341,7 @@ VCC 版が入っているプロジェクトに、.unitypackage 版（または�
 <a id="history"></a>
 
 ## 7. 更新履歴
-- **0.0.2**
+- **1.0.0**
   - 更新版をポップアップで知らせて、まとめパッケージとプロジェクトに入れられるように
   - 新しく追加したものを、一覧からそのままインポートできるように（一覧の一番上に入ります）
   - まとめパッケージの保存中も Unity を使えるように
@@ -358,7 +358,7 @@ VCC 版が入っているプロジェクトに、.unitypackage 版（または�
 **Package Bundler** makes one *bundle package* from the tools in an existing project or from the BOOTH packages you downloaded, and lets you import it into a new project with one click. Presets let you choose what to import for each avatar.
 
 - **Requirements**: Unity 2022.3.22f1 (VRChat), Windows recommended.
-- **Install** (choose one): import `PackageBundler_v0.0.2.unitypackage` via *Assets → Import Package → Custom Package...*, or add `https://orcafox-tailandtide.github.io/package-bundler/index.json` to VCC / ALCOM. Installing the VCC version removes the old `Assets/PackageBundler` folder.
+- **Install** (choose one): import `PackageBundler_v1.0.0.unitypackage` via *Assets → Import Package → Custom Package...*, or add `https://orcafox-tailandtide.github.io/package-bundler/index.json` to VCC / ALCOM. Installing the VCC version removes the old `Assets/PackageBundler` folder.
 - **Open**: *Tools → Package Bundler*. Switch the language with the toggle at the top right.
 - **Bundle tab**: drop packages (or BOOTH .zip files as they are) anywhere in the window, drag ≡ to reorder (higher entries win when files overlap), replace or remove them (*Undo* is available until you save), and press *Build bundle* / *Save changes*. *Add from this project* registers tools already in the open project (found original packages keep their names). Newer versions found next to your packages or in the update search folder are shown with a *Replace* button. Detection compares names and contents and can be wrong, so check the name before replacing. New packages go to the top of the list, and a package that is not in the open project yet shows *Import* once instead of *Replace*. The bundle is saved in the background.
 - **Update popups**: after Unity starts, the tool checks for downloaded updates in the background. It first offers to update the bundle, then to import the updated packages into the open project. Packages turned off in the selected preset are not listed, and packages whose installed version can't be determined are listed unchecked. No popup appears while the list has unsaved changes. Turn off *Check for updates at startup* to stop the popups at startup; opening the tool from the menu still checks.

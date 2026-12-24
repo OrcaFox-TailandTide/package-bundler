@@ -3661,7 +3661,7 @@ namespace PackageBundlerTool
     public class UnityPackageBundler : EditorWindow
     {
         /// <summary>ツールのバージョン（配布パッケージのファイル名・README もここから作る）</summary>
-        public const string Version = "0.0.2";
+        public const string Version = "1.0.0";
         internal const string ScriptGuid = "3f5e7a9c1b2d4e6f8a0c2e4f6b8d0a17";
 
         const string PrefTab = "PackageBundler.Tab";
