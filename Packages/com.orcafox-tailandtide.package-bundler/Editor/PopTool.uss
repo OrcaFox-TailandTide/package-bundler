@@ -799,18 +799,31 @@
 }
 .pop-root .pop-upd-name {
     flex-shrink: 1;
-    min-width: 100px;
     white-space: normal;
-    margin-left: 2px;
+    margin: 0 0 0 2px;
+    padding: 0;
     -unity-font-style: bold;
 }
-.pop-root .pop-upd-ver {
+/* 名前との間は、半角スペースくらい */
+.pop-upd-ver {
+    flex-direction: row;
+    flex-shrink: 0;
+    margin-left: 4px;
+}
+.pop-root .pop-upd-ver-text {
     flex-shrink: 0;
     white-space: nowrap;
-    margin-left: 12px;
-    color: #C9530F;
+    margin: 0;
+    padding: 0;
 }
-.pop-root .pop-upd-ver--long {
+.pop-root .pop-upd-ver-text--new {
+    color: #C24E0C;
+}
+.pop-upd-ver--long {
+    flex-shrink: 1;
+    flex-wrap: wrap;
+}
+.pop-root .pop-upd-ver--long .pop-upd-ver-text {
     flex-shrink: 1;
     white-space: normal;
 }

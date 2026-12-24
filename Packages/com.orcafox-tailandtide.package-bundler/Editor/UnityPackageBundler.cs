@@ -3193,10 +3193,22 @@ namespace PackageBundlerTool
             line.AddToClassList("pop-upd-line");
             var label = new Label(name);
             label.AddToClassList("pop-upd-name");
-            var ver = new Label(change);
+            // 「Ver.1.0→」と「Ver.1.1」。新しい方だけ色を付ける
+            int arrow = change.IndexOf('→') + 1;
+            var ver = new VisualElement();
             ver.AddToClassList("pop-upd-ver");
+            var current = new Label(arrow > 0 ? change.Substring(0, arrow) : change);
+            current.AddToClassList("pop-upd-ver-text");
+            ver.Add(current);
+            if (arrow > 0)
+            {
+                var latest = new Label(change.Substring(arrow));
+                latest.AddToClassList("pop-upd-ver-text");
+                latest.AddToClassList("pop-upd-ver-text--new");
+                ver.Add(latest);
+            }
             // 版は途中で折り返さない。名前を並べるときなど、長いものだけは折り返す
-            if (change.StartsWith("→") || change.Length > 28) ver.AddToClassList("pop-upd-ver--long");
+            if (arrow == 1 || change.Length > 28) ver.AddToClassList("pop-upd-ver--long");
             line.Add(label);
             line.Add(ver);
             col.Add(line);
