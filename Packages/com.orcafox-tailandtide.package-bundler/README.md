@@ -157,18 +157,17 @@ A の方法で入れていた場合、`Assets/PackageBundler` は自動で取り
 
 <img src="Documentation~/img/40_popup_bundle.png" alt="まとめパッケージの更新を確認するポップアップ" width="320">
 
-いらないもののチェックを外して「**はい**」を押します。
+いらないもののチェックを外して「**○ 個を更新**」を押します。右側のオレンジの文字が、新しいバージョンです。
 
 #### ステップ 2　プロジェクトにインポートする
 
 <img src="Documentation~/img/41_popup_import.png" alt="プロジェクトへのインポートを確認するポップアップ" width="320">
 
-まとめパッケージの保存が終わると、続けて出ます。いらないもののチェックを外して「**インポート**」を押します。
+まとめパッケージの保存が終わると、続けて出ます。いらないもののチェックを外して「**○ 個をインポート**」を押します。
 
 - まとめパッケージがもう最新なら、ステップ 2 だけが出ます。どちらもなければ何も出ません。
-- ステップ 1 で「あとで」を押したときも、今のまとめパッケージの方が新しいものがあればステップ 2 が出ます。
-- もう出したくない更新は「この更新は、起動時にもう出さない」にチェックしてください。別の更新版が見つかると、また出ます。
-- ポップアップは、設定の「Unity の起動時に、更新版があればポップアップで知らせる」でオフにできます。
+- 更新しないときは、× で閉じてください。メニューから Package Bundler を開くと、もう一度出ます。
+- 起動時に出したくないときは「起動時に更新を確認する」をオフにしてください。「まとめる」タブの設定でも切り替えられます。
 - 「変更を保存」を押していない変更があるときは、ポップアップは出ません。
 - 「インポート」タブで選んでいるプリセットでオフのものは、ステップ 2 には出ません。
 - 入っている ver. は、ファイルの中身を、前に一覧に入っていた ver. や「更新版を探す場所」にある ver. と比べて判断します。
@@ -244,7 +243,7 @@ Console の赤いエラーを確認してください。ほかのツールのエ
 更新版が探す場所にあるか、ファイル名の数字以外の部分が同じかを確認してください。名前が変わった場合や、中のファイルが大きく作り直された場合は出ないことがあるので、「差し替え」で手動で入れ替えます。
 
 **更新版のポップアップが出ない**
-設定の「Unity の起動時に、更新版があればポップアップで知らせる」がオンか確認してください。保存していない変更があるときと、「この更新は、起動時にもう出さない」にチェックした更新も出ません。「あとで」で閉じたものは、メニューから Package Bundler を開くともう一度出ます。
+「まとめる」タブの設定の「起動時に更新を確認する」がオンか確認してください。「変更を保存」を押していない変更があるときも出ません。× で閉じたものは、メニューから Package Bundler を開くともう一度出ます。
 
 **別の商品が「更新版」として出る**
 名前が番号だけ違い、同じファイルをたくさん同梱している商品で起きることがあります。ポップアップではチェックを外してください。
@@ -310,7 +309,7 @@ VCC 版が入っているプロジェクトに、.unitypackage 版（または�
 - **Install** (choose one): import `PackageBundler_v0.0.2.unitypackage` via *Assets → Import Package → Custom Package...*, or add `https://orcafox-tailandtide.github.io/package-bundler/index.json` to VCC / ALCOM. Installing the VCC version removes the old `Assets/PackageBundler` folder.
 - **Open**: *Tools → Package Bundler*. Switch the language with the toggle at the top right.
 - **Bundle tab**: drop packages (or BOOTH .zip files as they are) anywhere in the window, drag ≡ to reorder (higher entries win when files overlap), replace or remove them (*Undo* is available until you save), and press *Build bundle* / *Save changes*. *Add from this project* registers tools already in the open project (found original packages keep their names). Newer versions found next to your packages or in the update search folder are shown with a *Replace* button. Detection compares names and contents and can be wrong, so check the name before replacing. New packages go to the top of the list, and a package that is not in the open project yet shows *Import* once instead of *Replace*. The bundle is saved in the background.
-- **Update popups**: after Unity starts, the tool checks for downloaded updates in the background. It first offers to update the bundle, then to import the updated packages into the open project. Packages turned off in the selected preset are not listed, and packages whose installed version can't be determined are listed unchecked. No popup appears while the list has unsaved changes. You can turn the popups off in Settings.
+- **Update popups**: after Unity starts, the tool checks for downloaded updates in the background. It first offers to update the bundle, then to import the updated packages into the open project. Packages turned off in the selected preset are not listed, and packages whose installed version can't be determined are listed unchecked. No popup appears while the list has unsaved changes. Turn off *Check for updates at startup* to stop the popups at startup; opening the tool from the menu still checks.
 - **Updating this tool**: when a new version is out, a band at the top opens BOOTH. Download the zip into the update search folder and the button becomes *Import*. The tool asks GitHub for the latest version number once per Unity session, when its window is first opened, and sends no project or package information.
 - **Import tab**: pick or create a preset, check the packages to include (changes are saved automatically), and press *Import*. The chosen preset is remembered per project.
 - **Uninstall**: delete `Assets/PackageBundler`, or remove the package in VCC.

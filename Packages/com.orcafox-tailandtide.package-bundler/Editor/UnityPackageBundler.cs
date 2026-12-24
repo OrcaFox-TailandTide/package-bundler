@@ -138,7 +138,7 @@ namespace PackageBundlerTool
             ["bup_msg"]        = new[] { "まとめパッケージの中身を更新しますか？", "Update the packages in your bundle?" },
             ["bup_sec"]        = new[] { "見つかった更新版", "Newer versions found" },
             ["bup_yes"]        = new[] { "{0} 個を更新", "Update {0}" },
-            ["upd_msg"]        = new[] { "まとめパッケージの方が、このプロジェクトに入っているver.より新しくなっています。インポートしますか？", "Your bundle has newer versions than this project. Import them?" },
+            ["upd_msg"]        = new[] { "このプロジェクトに、更新版をインポートしますか？", "Import the newer versions into this project?" },
             ["upd_preset"]     = new[] { "プリセット: {0}", "Preset: {0}" },
             ["upd_sec"]        = new[] { "更新版があるもの", "Updates" },
             ["upd_modified"]   = new[] { "元のver.から変わっているファイル {0} 個も上書きします", "Also overwrites {0} file(s) changed from the original" },
