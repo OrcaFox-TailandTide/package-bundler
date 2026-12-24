@@ -56,7 +56,7 @@
 3. メニュー「Assets → Import Package → Custom Package...」を選ぶ
 4. 解凍したフォルダの `PackageBundler_v0.0.2.unitypackage` を選んで「Import」
 
-> ファイルを Unity の「Project」ウィンドウにドラッグ＆ドロップしても入れられます。
+ファイルを Unity の「Project」ウィンドウにドラッグ＆ドロップしても入れられます。
 
 ### B. VCC（VRChat Creator Companion）で入れる
 
@@ -68,9 +68,7 @@ A の方法で入れていた場合、`Assets/PackageBundler` は自動で取り
 
 ### 開き方
 
-メニュー「**Tools → Package Bundler**」
-
-右上のボタンで、日本語／英語を切り替えられます。
+メニュー「**Tools → Package Bundler**」から開きます。右上のボタンで、日本語／英語を切り替えられます。
 
 ---
 
@@ -83,13 +81,13 @@ A の方法で入れていた場合、`Assets/PackageBundler` は自動で取り
 | 場面 | すること |
 | --- | --- |
 | 作る（いつものプロジェクト） | 入れたいものを一覧に登録する → 「まとめパッケージを作成」を押す |
-| 使う（新しいプロジェクト） | できたまとめパッケージをインポートする |
+| 使う（新しいプロジェクト） | できたまとめパッケージをインポートする（VCC 版は「インポート」タブから入れる） |
 
 | 言葉 | 意味 |
 | --- | --- |
-| 一覧 | まとめパッケージに入れるもののリスト |
+| 一覧 | まとめパッケージに入れるもののリスト。変えるとすぐに保存され、Unity を閉じても残ります |
 | まとめパッケージ | 「まとめパッケージを作成」を押すとできるファイル（`.unitypackage`） |
-| 変更を保存 | 一覧を変えたあと、まとめパッケージを作り直すボタン |
+| 変更を保存 | 一覧の変更を、まとめパッケージのファイルに反映するボタン |
 
 一覧への登録方法は 2 通りあります。どちらも「まとめる」タブで行い、混ぜて使っても OK です。
 
@@ -114,8 +112,9 @@ A の方法で入れていた場合、`Assets/PackageBundler` は自動で取り
 
 - 初回は、名前とチェックが入るまで数分かかることがあります。その間は、上にバーが出ます。
 - 衣装やアバターなどは、最初はオフになっています。一緒に入れたいときはオンにしてください。
-- **自分で中身を変えたファイルは、変えた状態のまま入ります。** ただし、元の `.unitypackage` が見つかったものには、あとから自分で足したファイルは入りません。
-- パッケージ名には、元の `.unitypackage` が見つかれば元の名前、見つからなければフォルダ名が入ります。番号以外を書き換えると、更新版のお知らせが出なくなります。
+- パッケージ名には、元の `.unitypackage` が PC で見つかれば元の名前（右に「元の名前」と出ます）、見つからなければフォルダ名が入ります。番号以外を書き換えると、更新版のお知らせが出なくなります。
+- **もとからあるファイルを自分で変えた場合**: 変えた状態のまま入ります。
+- **自分で新しくファイルを足した場合**: 「元の名前」と出ているものには入りません。入れたいときは、足したファイルを `Assets` のすぐ下に作った別のフォルダに移して、そのフォルダも登録してください。
 - VCC で入れたツールは、ここには出ません。新しいプロジェクトでも VCC で入れてください。
 
 <a id="usage-build"></a>
@@ -124,12 +123,12 @@ A の方法で入れていた場合、`Assets/PackageBundler` は自動で取り
 
 <img src="Packages/com.orcafox-tailandtide.package-bundler/Documentation~/img/12_project_build.png" alt="まとめパッケージを作成" width="420">
 
-※写真は、5 個登録した例です。保存先などの場所も例です。
+※写真は、5 個登録した例です。保存先などの場所も例です。「更新版？」の行は[パッケージの一覧と設定](#usage-bundle)で説明します。作成する前に差し替えなくても大丈夫です。
 
 1. 登録したものが一覧（1）に入ったことを確認する
 2. 「このツール自身もまとめに入れる」（2）は、オンのままにする。新しいプロジェクトに、このツールも一緒に入ります（VCC 版では表示されません）
 3. 設定（3）を確認する。変えたいときは「変更」を押す
-   - **まとめの保存先**: まとめパッケージができる場所です。最初は「ドキュメント」の `UnityPackageBundler` フォルダです
+   - **まとめの保存先**: できるまとめパッケージの場所とファイル名です。最初は「ドキュメント」の `UnityPackageBundler` フォルダに、`MyStarterBundle.unitypackage` という名前でできます
    - **更新版を探す場所**: BOOTH 商品をダウンロードするフォルダです。最初は「ダウンロード」です
 4. 「**まとめパッケージを作成**」（4）を押す
 
@@ -146,7 +145,7 @@ A の方法で入れていた場合、`Assets/PackageBundler` は自動で取り
 
 `.unitypackage` か BOOTH の `.zip` を、追加エリア（1）にドラッグ＆ドロップします。ウィンドウのどこにドロップしても OK です。クリックしてファイルを選ぶこともできます。
 
-- BOOTH の zip は解凍しなくて OK です。中に `.unitypackage` が複数入っているときは、登録するものを選ぶ画面が出ます。
+- BOOTH の zip は解凍しなくて OK です。中に `.unitypackage` が複数入っているときは、選ぶ画面が出ます。使うアバター用のものなど、必要なものにチェックを付けてください。
 - 新しく追加したものは、一覧の一番上に入ります。
 - 一覧にあるパッケージの別バージョンを入れると、差し替えるか聞かれます（「別のパッケージとして追加」も選べます）。
 - lilToon や Modular Avatar など、**VCC で入れているものは登録しないでください**（二重に入ります）。
@@ -159,21 +158,28 @@ A の方法で入れていた場合、`Assets/PackageBundler` は自動で取り
 
 ### 新しいプロジェクトで使う
 
-#### .unitypackage 版（導入方法 A）の場合
+#### 全部入れる場合（.unitypackage 版）
 
 1. 新しいプロジェクトを Unity で開く
 2. メニュー「Assets → Import Package → Custom Package...」を選ぶ
-3. 「まとめの保存先」にできたまとめパッケージを選んで「Import」
+3. 「まとめの保存先」のファイル（最初の設定なら `MyStarterBundle.unitypackage`）を選んで「Import」
 
-このツールも一緒に入ります。入れるものを選びたいときは、先に Package Bundler だけを入れて、「インポート」タブを使ってください。
+「このツール自身もまとめに入れる」がオンなら、Package Bundler も一緒に入ります。
 
-#### VCC 版（導入方法 B）の場合
+#### 選んで入れる場合、または VCC 版の場合
 
-1. VCC で、新しいプロジェクトに Package Bundler を追加する
+1. 新しいプロジェクトに、Package Bundler だけを入れる（[2. 導入のしかた](#install)と同じ手順）
 2. Package Bundler を開いて「インポート」タブを選ぶ
-3. 「『すべて』でインポート」を押す
+3. 全部入れるなら「『すべて』でインポート」を押す。選んで入れるなら[プリセット](#usage-preset)を作る
 
-> 一覧とプリセットは PC に保存されるので、同じ PC ならどのプロジェクトでも同じものが出ます。別の PC では、まとめパッケージのファイルを持っていって、A と同じ手順でインポートしてください（一覧とプリセットは移せません）。
+一覧とプリセットは PC に保存されるので、同じ PC なら、どのプロジェクトでも同じものが出ます。
+
+#### 別の PC で使う場合
+
+まとめパッケージのファイルを持っていって、「全部入れる場合」と同じ手順でインポートします。
+
+- 一覧とプリセットは移せません。そのため、「インポート」タブで選んで入れることはできません。
+- VCC 版で作ったまとめパッケージには、Package Bundler は入っていません。別の PC でも使いたいときは、VCC で追加してください。
 
 <a id="usage-import"></a>
 
@@ -188,11 +194,12 @@ A の方法で入れていた場合、`Assets/PackageBundler` は自動で取り
 | 2 | ＋ ／ 名前変更 ／ × | プリセットを作る／名前を変える／削除する |
 | 3 | 個数 | 入れるパッケージの数 |
 | 4 | チェックの一覧 | 入れるパッケージ |
-| 5 | インポート前に中身の確認画面を出す | オンにすると、ファイル単位でチェックを外せます |
+| 5 | インポート前に中身の確認画面を出す | オンにすると、ファイル単位でチェックを外せます（最初はオン） |
 | 6 | 「○○」でインポート | チェックしたパッケージを入れます |
 
 - 「**すべて**」は全部入るプリセットなので、チェックや名前は変えられません。選んで入れたいときは、＋ で自分用の[プリセット](#usage-preset)を作ってください。
-- （5）がオンのときは、ボタンを押すと Unity の確認画面が出ます。そこで「Import」を押すと入ります。
+- （5）がオンのときは、ボタンを押すと Unity の確認画面が出ます。そこで「Import」を押すと入ります。完了のお知らせは出ないので、「Project」ウィンドウで入ったか確認してください。
+- 選んだプリセットは、プロジェクトごとに記憶されます。
 - **すでに入っている同じファイルは上書きされます。** 元に戻す機能はないので、大事なプロジェクトは先にバックアップしてください。
 
 <a id="usage-preset"></a>
@@ -215,9 +222,8 @@ A の方法で入れていた場合、`Assets/PackageBundler` は自動で取り
 <img src="Packages/com.orcafox-tailandtide.package-bundler/Documentation~/img/04_import_manuka.png" alt="マヌカ用プリセット" width="420">
 
 1. プリセットが「マヌカ用」になっていること（1）を確認する
-2. 入れないもののチェックを外す（2）。「全部オン／全部オフ」（3）でまとめて切り替えることもできます
-3. 入れる個数（4）を確認する
-4. 「**『マヌカ用』でインポート**」（5）を押す
+2. 入れないもののチェックを外す（2）。「全部オン」「全部オフ」でまとめて切り替えることもできます
+3. 「**『マヌカ用』でインポート**」（3）を押す
 
 チェックの変更は自動で保存されます。パッケージを更新版に差し替えても、プリセットはそのまま使えます。
 
@@ -314,7 +320,7 @@ VCC 版が入っているプロジェクトに、.unitypackage 版（または�
 - **.unitypackage 版**: `Assets/PackageBundler` フォルダを削除します。
 - **VCC 版**: VCC の「Manage Project」で Package Bundler を外します。
 
-作ったまとめパッケージと、一覧・プリセットは PC に残ります。一覧・プリセットも消したいときは、エクスプローラーで `%LOCALAPPDATA%\UnityPackageBundler` を開いて、フォルダごと削除してください。
+作ったまとめパッケージと、一覧・プリセットは PC に残ります。一覧・プリセットも消したいときは、エクスプローラーで `%LOCALAPPDATA%\UnityPackageBundler` を開いて、フォルダごと削除してください（「ドキュメント」にある同じ名前のフォルダは、まとめパッケージの保存先です）。
 
 ---
 
@@ -323,7 +329,7 @@ VCC 版が入っているプロジェクトに、.unitypackage 版（または�
 ## 6. 利用規約
 - **再配布禁止**（一部だけの配布や、ほかの商品への同梱も含みます）
 - **商用利用禁止**（このツールを使って作ったアバターや衣装を販売するのは OK です）
-- まとめパッケージに入れた商品は、それぞれの規約をよく読み、順守してください。
+- まとめパッケージをほかの人に渡してよいかは、入れた商品それぞれの規約によります。よく読み、順守してください。
 
 ### 開発について
 
@@ -359,7 +365,7 @@ VCC 版が入っているプロジェクトに、.unitypackage 版（または�
 - **New project**: import the bundle file via *Assets → Import Package → Custom Package...* (this tool is included by default). With the VCC version, add Package Bundler in VCC and use the Import tab. The list and presets are saved per PC, not per project.
 - **Import tab**: pick or create a preset, check the packages to include (changes are saved automatically), and press *Import*. Files already in the project are overwritten, and there is no undo. The chosen preset is remembered per project.
 - **Uninstall**: delete `Assets/PackageBundler`, or remove the package in VCC. The bundle, and the list and presets in `%LOCALAPPDATA%\UnityPackageBundler`, remain.
-- **Terms**: redistribution is prohibited. Commercial use is prohibited (selling avatars or outfits you made with this tool is OK). Follow the terms of the products you put in the bundle.
+- **Terms**: redistribution is prohibited. Commercial use is prohibited (selling avatars or outfits you made with this tool is OK). Whether you may share a bundle depends on the terms of each product in it. Please read and follow them.
 - **Contact**: send a message from the [BOOTH product page](https://tail-and-tide.booth.pm/items/9196401).
 - **Development**: this tool was developed with the help of Claude, an AI by Anthropic.
 
