@@ -174,7 +174,7 @@ A の方法で入れていた場合、`Assets/PackageBundler` は自動で取り
 
 一覧とプリセットは PC に保存されるので、同じ PC なら、どのプロジェクトでも同じものが出ます。
 
-#### 別の PC で使う場合
+#### 自分の別の PC で使う場合
 
 まとめパッケージのファイルを持っていって、「全部入れる場合」と同じ手順でインポートします。
 
@@ -329,7 +329,8 @@ VCC 版が入っているプロジェクトに、.unitypackage 版（または�
 ## 6. 利用規約
 - **再配布禁止**（一部だけの配布や、ほかの商品への同梱も含みます）
 - **商用利用禁止**（このツールを使って作ったアバターや衣装を販売するのは OK です）
-- まとめパッケージをほかの人に渡してよいかは、入れた商品それぞれの規約によります。よく読み、順守してください。
+- **作ったまとめパッケージをほかの人に渡すのは禁止**（自分の別の PC で使うのは OK です）
+- まとめパッケージに入れた商品の規約をよく読み、順守してください。
 
 ### 開発について
 
@@ -365,7 +366,7 @@ VCC 版が入っているプロジェクトに、.unitypackage 版（または�
 - **New project**: import the bundle file via *Assets → Import Package → Custom Package...* (this tool is included by default). With the VCC version, add Package Bundler in VCC and use the Import tab. The list and presets are saved per PC, not per project.
 - **Import tab**: pick or create a preset, check the packages to include (changes are saved automatically), and press *Import*. Files already in the project are overwritten, and there is no undo. The chosen preset is remembered per project.
 - **Uninstall**: delete `Assets/PackageBundler`, or remove the package in VCC. The bundle, and the list and presets in `%LOCALAPPDATA%\UnityPackageBundler`, remain.
-- **Terms**: redistribution is prohibited. Commercial use is prohibited (selling avatars or outfits you made with this tool is OK). Whether you may share a bundle depends on the terms of each product in it. Please read and follow them.
+- **Terms**: redistribution is prohibited. Commercial use is prohibited (selling avatars or outfits you made with this tool is OK). Giving a bundle you made to other people is prohibited (using it on your own other PCs is OK). Read and follow the terms of the products you put in it.
 - **Contact**: send a message from the [BOOTH product page](https://tail-and-tide.booth.pm/items/9196401).
 - **Development**: this tool was developed with the help of Claude, an AI by Anthropic.
 
