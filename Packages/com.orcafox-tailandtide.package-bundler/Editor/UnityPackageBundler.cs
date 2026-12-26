@@ -126,12 +126,12 @@ namespace PackageBundlerTool
             ["tip_undo_remove"] = new[] { "一覧から外す前に戻します。「変更を保存」を押すと外したものは消えます。", "Put it back. Removed items are cleared when you save changes." },
             ["drop_overlay"]   = new[] { "＋ 離して追加", "+ Release to add" },
             ["scan_overlay"]   = new[] { "更新版を探しています…", "Looking for newer versions…" },
-            ["scan_note"]      = new[] { "見つかったパッケージには「更新版？」が出ます", "Packages with a newer version will show \"Newer?\"" },
+            ["scan_note"]      = new[] { "見つかったパッケージには「更新版？」が出ます", "Packages with a newer version will show \"Newer version?\"" },
             ["btn_relocate"]   = new[] { "参照先を変更", "Relink" },
             ["tip_relocate"]   = new[] { "見つからないファイルの参照先を選び直します", "Choose where the missing file is now" },
             ["import_count"]   = new[] { "{0} 個中 {1} 個を入れる", "{1} of {0} packages will be imported" },
             ["badge_done"]     = new[] { "できた！", "Done!" },
-            ["st_no_output"]   = new[] { "設定タブで保存先を決めてください", "Set the output path in Settings" },
+            ["st_no_output"]   = new[] { "「まとめる」タブの設定で保存先を決めてください", "Set the output path in the settings on the Bundle tab" },
             ["btn_reveal"]     = new[] { "保存先フォルダを開く", "Open output folder" },
 
             // 更新版のお知らせ（① まとめパッケージに入れる ② プロジェクトに入れる）
@@ -142,7 +142,8 @@ namespace PackageBundlerTool
             ["upd_preset"]     = new[] { "プリセット: {0}", "Preset: {0}" },
             ["upd_sec"]        = new[] { "更新版があるもの", "Updates" },
             ["upd_modified"]   = new[] { "元のver.から変わっているファイル {0} 個も上書きします", "Also overwrites {0} file(s) changed from the original" },
-            ["upd_none"]       = new[] { "まとめパッケージを更新しました。このプロジェクトに入れる更新版はありません。", "The bundle was updated. There is nothing to update in this project." },
+            ["upd_differs"]    = new[] { "中身が違うファイル {0} 個を上書きします", "Overwrites {0} file(s) that differ" },
+            ["upd_none"]       = new[] { "このプロジェクトに入れる更新版はありません。", "There is nothing to update in this project." },
             ["upd_close"]      = new[] { "閉じる", "Close" },
             ["upd_unknown_sec"] = new[] { "どちらが新しいか分からないもの", "Can't tell which is newer" },
             ["upd_unknown_msg"] = new[] { "まとめパッケージと中身が違いますが、入っているver.が分かりませんでした。入れたいものだけチェックしてください。", "The contents differ from the bundle, but the installed version is unknown. Check only the ones you want to import." },
@@ -187,6 +188,8 @@ namespace PackageBundlerTool
             ["dlg_ok"]         = new[] { "OK", "OK" },
             ["dlg_cancel"]     = new[] { "キャンセル", "Cancel" },
             ["dlg_btn_remove"] = new[] { "外す", "Remove" },
+            ["dlg_dup"]        = new[] { "そのパッケージはもう一覧にあります。", "That package is already in the list." },
+            ["dlg_no_live"]    = new[] { "入れるものがないので、まとめパッケージは作り直していません（前に保存した中身のままです）。", "There is nothing to bundle, so the bundle file was not rebuilt. It still has its previous contents." },
             ["dlg_self_add"]   = new[] { "まとめパッケージ自身は一覧に追加できません。", "The bundle itself can't be added to the list." },
             ["dlg_other_ver"]  = new[] { "「{0}」は\n「{1}」の別バージョンのようです。\n差し替えますか？", "\"{0}\" looks like another version of\n\"{1}\".\nReplace it?" },
             ["dlg_btn_replace"]= new[] { "差し替える", "Replace" },
@@ -211,7 +214,7 @@ namespace PackageBundlerTool
             ["tip_from_project"] = new[] { "このプロジェクトの Assets に入っているツールなどを選んで、パッケージにして一覧に登録します。", "Pick tools and other folders in this project's Assets, export them as packages and add them to the list." },
             ["note_from_project"] = new[] { "※初回は数分かかることがあります", "*The first time may take a few minutes" },
             ["proj_title"]     = new[] { "このプロジェクトから追加", "Add from this project" },
-            ["proj_msg"]       = new[] { "登録するフォルダにチェックを付けてください。3D モデルが入っているフォルダ（アバター・衣装・髪型・アクセサリーなど）は、最初はチェックが外れています。", "Check the folders to add. Folders containing 3D models (avatars, outfits, hair, accessories) start unchecked." },
+            ["proj_msg"]       = new[] { "登録するフォルダにチェックを付けてください。3D モデルが入っているフォルダ（アバター・衣装・髪型・アクセサリーなど）は、最初はチェックが外れています（ツールも入っているフォルダは付いています）。", "Check the folders to add. Folders containing 3D models (avatars, outfits, hair, accessories) start unchecked, unless they also contain a tool." },
             ["proj_note"]      = new[] { "※ VCC で入れたツール（Packages フォルダ）は対象外です。VCC で入れ直してください。", "Tools installed with VCC (the Packages folder) are not listed. Add them again with VCC." },
             ["proj_none"]      = new[] { "追加できるフォルダが Assets にありません。", "There are no folders in Assets to add." },
             ["proj_kind_model"] = new[] { "モデル入り", "Has models" },
@@ -253,7 +256,7 @@ namespace PackageBundlerTool
             ["warn_self_skip"] = new[] { "ツール本体の場所がわからなかったため、同梱をスキップしました。", "Couldn't locate this tool's files, so it was not included." },
             ["warn_cfg_load"]  = new[] { "設定の読み込みに失敗しました: {0}", "Failed to load settings: {0}" },
             ["warn_cfg_save"]  = new[] { "設定の保存に失敗しました: {0}", "Failed to save settings: {0}" },
-            ["err_truncated"]  = new[] { "パッケージが途中で切れています", "The package is truncated" },
+            ["err_truncated"]  = new[] { "パッケージが途中で切れているか、壊れています。ダウンロードし直してください", "The package is truncated or damaged. Please download it again" },
             ["err_entry_big"]  = new[] { "エントリが大きすぎます", "An entry is too large" },
             ["err_name_long"]  = new[] { "パス名が長すぎます: {0}", "Path is too long: {0}" },
             ["err_file_big"]   = new[] { "ファイルが大きすぎます: {0}", "File is too large: {0}" },
@@ -301,6 +304,7 @@ namespace PackageBundlerTool
         public string watchFolder = "";
         public bool includeSelf = true;
         public string lastBuildSignature = "";
+        public string lastBuildOutput = "";   // 前回保存した場所（空は v1.0.0 までの記録で、今の保存先とみなす）
         public string bundledSelf = "";   // まとめパッケージに入れた、このツール自身の版
     }
 
@@ -507,13 +511,31 @@ namespace PackageBundlerTool
     {
         readonly Stream s;
         readonly byte[] header = new byte[512];
-        long remaining, padding;
+        readonly long expected;   // 展開後の大きさ（gzip の末尾に書いてある下位 32 ビット）。分からないときは -1
+        long remaining, padding, total;
+        bool any;
 
         public string Name;
         public long Size;
         public char Type;
 
-        public TarReader(Stream s) { this.s = s; }
+        public TarReader(Stream s, long expected = -1) { this.s = s; this.expected = expected; }
+
+        /// <summary>gzip の末尾に書いてある、展開後の大きさ。途中で切れたファイルを見分けるのに使う</summary>
+        public static long ExpectedSize(FileStream file)
+        {
+            long pos = file.Position;
+            var b = new byte[4];
+            int n = 0;
+            if (file.Length >= 18)
+            {
+                file.Seek(-4, SeekOrigin.End);
+                while (n < 4) { int k = file.Read(b, n, 4 - n); if (k <= 0) break; n += k; }
+                file.Seek(pos, SeekOrigin.Begin);
+            }
+            long v = n == 4 ? (uint)(b[0] | b[1] << 8 | b[2] << 16 | b[3] << 24) : 0;
+            return v == 0 ? -1 : v;   // 0 は、後ろに空白が付いたファイルかもしれないので確かめない
+        }
 
         public bool Next()
         {
@@ -523,8 +545,13 @@ namespace PackageBundlerTool
 
             while (true)
             {
-                if (!ReadFully(header, 512)) return false;
-                if (IsZero(header)) return false;
+                // 途中で切れたもの・壊れたものを「ここで終わり」と間違えると、中身が欠けたまとめパッケージで上書きしてしまう
+                int got = ReadUpTo(header, 512);
+                if (got == 0 && any && overrideName == null) { CheckTotal(); return false; }   // 終わりの印がない書き出し方のもの
+                if (got < 512) throw Broken();
+                if (IsZero(header)) { Drain(); CheckTotal(); return false; }   // 最後まで読むと、gzip の検査も働く
+                if (!ChecksumOk(header)) throw Broken();
+                any = true;
 
                 string name = Str(header, 0, 100);
                 // POSIX ustar ("ustar\0") だけが 345 番地に prefix を持つ。GNU 形式 ("ustar  ") では別の用途
@@ -575,6 +602,7 @@ namespace PackageBundlerTool
                 if (n <= 0) throw new EndOfStreamException(Txt.Tr("err_truncated"));
                 dst.Write(buf, 0, n);
                 remaining -= n;
+                total += n;
             }
             Skip(padding);
             padding = 0;
@@ -589,19 +617,52 @@ namespace PackageBundlerTool
                 int n = s.Read(buf, 0, (int)Math.Min(buf.Length, count));
                 if (n <= 0) throw new EndOfStreamException(Txt.Tr("err_truncated"));
                 count -= n;
+                total += n;
             }
         }
 
-        bool ReadFully(byte[] buf, int count)
+        bool ReadFully(byte[] buf, int count) { return ReadUpTo(buf, count) == count; }
+
+        int ReadUpTo(byte[] buf, int count)
         {
             int off = 0;
             while (off < count)
             {
                 int r = s.Read(buf, off, count - off);
-                if (r <= 0) return false;
+                if (r <= 0) break;
                 off += r;
             }
-            return true;
+            total += off;
+            return off;
+        }
+
+        void Drain()
+        {
+            var buf = new byte[8192];
+            int n;
+            while ((n = s.Read(buf, 0, buf.Length)) > 0) total += n;
+        }
+
+        void CheckTotal() { if (expected >= 0 && (total & 0xFFFFFFFFL) != expected) throw Broken(); }
+
+        static Exception Broken() { return new EndOfStreamException(Txt.Tr("err_truncated")); }
+
+        static bool ChecksumOk(byte[] h)
+        {
+            int unsigned = 0, signed = 0;   // 符号付きで数える古い書き方もある
+            for (int i = 0; i < 512; i++)
+            {
+                byte b = i >= 148 && i < 156 ? (byte)' ' : h[i];
+                unsigned += b; signed += (sbyte)b;
+            }
+            int v = 0; bool digit = false;
+            for (int i = 148; i < 156; i++)
+            {
+                if (h[i] >= '0' && h[i] <= '7') { v = v * 8 + (h[i] - '0'); digit = true; }
+                else if (digit) break;
+                else if (h[i] != ' ' && h[i] != 0) return false;
+            }
+            return digit && (v == unsigned || v == signed);
         }
 
         static bool IsZero(byte[] b)
@@ -744,7 +805,7 @@ namespace PackageBundlerTool
 
         internal static Stream OpenPackage(string path) { return OpenPackage(File.OpenRead(path)); }
 
-        static Stream OpenPackage(FileStream file)
+        internal static Stream OpenPackage(FileStream file)
         {
             return new GZipStream(new BufferedStream(file, 1 << 16), CompressionMode.Decompress);
         }
@@ -801,31 +862,39 @@ namespace PackageBundlerTool
             for (int i = 0; i < n; i++)
             {
                 var seen = new HashSet<string>();
-                using (var input = File.OpenRead(sources[i]))
-                using (var st = OpenPackage(input))
+                try
                 {
-                    var tr = new TarReader(st);
-                    while (tr.Next())
+                    using (var input = File.OpenRead(sources[i]))
+                    using (var st = OpenPackage(input))
                     {
-                        report("prog_scan", 0f, 0.25f, i, every, input);
-                        string guid, file;
-                        if (!IsFile(tr.Type) || !SplitEntry(tr.Name, out guid, out file)) continue;
-                        if (seen.Add(guid))
+                        var tr = new TarReader(st, TarReader.ExpectedSize(input));
+                        while (tr.Next())
                         {
-                            if (only != null && only.Contains(i)) wanted.Add(guid);
-                            int prev;
-                            if (winner.TryGetValue(guid, out prev) && prev != i)
+                            report("prog_scan", 0f, 0.25f, i, every, input);
+                            string guid, file;
+                            if (!IsFile(tr.Type) || !SplitEntry(tr.Name, out guid, out file)) continue;
+                            if (seen.Add(guid))
                             {
-                                int c;
-                                overrides.TryGetValue((prev, i), out c);
-                                overrides[(prev, i)] = c + 1;
+                                if (only != null && only.Contains(i)) wanted.Add(guid);
+                                int prev;
+                                if (winner.TryGetValue(guid, out prev) && prev != i)
+                                {
+                                    int c;
+                                    overrides.TryGetValue((prev, i), out c);
+                                    overrides[(prev, i)] = c + 1;
+                                }
+                                winner[guid] = i;
+                                hasAsset.Remove(guid);
                             }
-                            winner[guid] = i;
-                            hasAsset.Remove(guid);
+                            if (file == "asset") hasAsset.Add(guid);
+                            else if (file == "pathname") pathOf[guid] = FirstLine(Encoding.UTF8.GetString(tr.ReadData()));
                         }
-                        if (file == "asset") hasAsset.Add(guid);
-                        else if (file == "pathname") pathOf[guid] = FirstLine(Encoding.UTF8.GetString(tr.ReadData()));
                     }
+                }
+                catch (Exception e) when (!(e is OperationCanceledException))
+                {
+                    // どのパッケージが原因か分かるように、名前を付けて知らせる
+                    throw new IOException(Path.GetFileName(sources[i]) + "\n" + e.Message, e);
                 }
             }
 
@@ -871,7 +940,7 @@ namespace PackageBundlerTool
                         using (var input = File.OpenRead(sources[i]))
                         using (var st = OpenPackage(input))
                         {
-                            var tr = new TarReader(st);
+                            var tr = new TarReader(st, TarReader.ExpectedSize(input));
                             while (tr.Next())
                             {
                                 report("prog_write", 0.25f, 1f, i, targets, input);
@@ -1034,6 +1103,12 @@ namespace PackageBundlerTool
                     if (!old.Exists || (old.Length == e.Length && Math.Abs((old.LastWriteTimeUtc - time).TotalSeconds) < 3)) break;
                     dir = baseDir + " (" + i + ")";
                 }
+                // もう取り出してある同じものは、書き直さない（保存中で読んでいる最中のこともある）
+                if (File.Exists(dst))
+                {
+                    try { File.SetCreationTimeUtc(dst, DateTime.UtcNow); } catch (Exception) { /* 片付けの目安に使うだけ */ }
+                    return dst;
+                }
                 Directory.CreateDirectory(dir);
                 using (var src = e.Open())
                 using (var outFs = File.Create(dst))
@@ -1145,8 +1220,11 @@ namespace PackageBundlerTool
                 {
                     try { return Path.GetFullPath(p); } catch (Exception) { return p; }
                 }), StringComparer.OrdinalIgnoreCase);
+                // 別の Unity で追加したばかりのもの（保存済みの一覧にあるもの・取り出してすぐのもの）は消さない
+                foreach (var s in BundlerConfigStore.Load().sources)
+                    if (!string.IsNullOrEmpty(s.path)) try { keep.Add(Path.GetFullPath(s.path)); } catch (Exception) { }
                 foreach (var f in Directory.GetFiles(ExtractRoot, "*.unitypackage", SearchOption.AllDirectories))
-                    if (!keep.Contains(Path.GetFullPath(f))) File.Delete(f);
+                    if (!keep.Contains(Path.GetFullPath(f)) && (DateTime.UtcNow - File.GetCreationTimeUtc(f)).TotalHours > 1) File.Delete(f);
                 foreach (var d in Directory.GetDirectories(ExtractRoot, "*", SearchOption.AllDirectories).OrderByDescending(x => x.Length))
                     if (!Directory.EnumerateFileSystemEntries(d).Any()) Directory.Delete(d);
             }
@@ -1214,7 +1292,7 @@ namespace PackageBundlerTool
     // ================================================================== zip に複数入っていたときの選択画面
     internal class ZipPickWindow : EditorWindow
     {
-        List<string> items;
+        List<string> items, labels;
         bool[] on;
         bool single;
         int chosen;
@@ -1227,6 +1305,12 @@ namespace PackageBundlerTool
             var w = CreateInstance<ZipPickWindow>();
             w.titleContent = new GUIContent(Txt.Tr("zip_pick_title"));
             w.items = refs;
+            // 同じ名前のものは、zip の中のフォルダ名で見分ける
+            w.labels = refs.Select(x =>
+            {
+                var inner = ZipUtil.InnerFolder(x);
+                return Path.GetFileName(ZipUtil.EntryOf(x).Replace('\\', '/')) + (inner.Length > 0 ? "  (" + inner + ")" : "");
+            }).ToList();
             w.on = new bool[refs.Count];
             w.single = single;
             w.message = Txt.F(single ? "zip_pick_one" : "zip_pick_msg", Path.GetFileName(zip));
@@ -1238,14 +1322,14 @@ namespace PackageBundlerTool
 
         void OnGUI()
         {
-            if (items == null) { Close(); return; }
+            if (items == null || labels == null || done == null) { Close(); return; }
             EditorGUILayout.Space(6);
             EditorGUILayout.LabelField(message, EditorStyles.wordWrappedLabel);
             EditorGUILayout.Space(4);
             scroll = EditorGUILayout.BeginScrollView(scroll);
             for (int i = 0; i < items.Count; i++)
             {
-                var label = Path.GetFileName(ZipUtil.EntryOf(items[i]).Replace('\\', '/'));
+                var label = labels[i];
                 if (single)
                 {
                     if (EditorGUILayout.ToggleLeft(label, chosen == i)) chosen = i;
@@ -1441,15 +1525,18 @@ namespace PackageBundlerTool
             }
             else
             {
-                using (var gz = Bundler.OpenPackage(p))
-                    ReadTar(gz, guids, hashes);
+                using (var fs = File.OpenRead(p))
+                {
+                    long size = TarReader.ExpectedSize(fs);
+                    using (var gz = Bundler.OpenPackage(fs)) ReadTar(gz, guids, hashes, size);
+                }
             }
             return new Cand { path = p, guids = guids.ToArray(), hashes = hashes.ToArray() };
         }
 
-        static void ReadTar(Stream st, List<Guid> guids, List<ulong> hashes)
+        static void ReadTar(Stream st, List<Guid> guids, List<ulong> hashes, long size = -1)
         {
-            var tr = new TarReader(st);
+            var tr = new TarReader(st, size);
             while (tr.Next())
             {
                 string guid, file;
@@ -1662,6 +1749,7 @@ namespace PackageBundlerTool
             public bool nameEdited, matched;
             public volatile bool scanned;
             public Guid[] guids;
+            public HashSet<Guid> code;          // スクリプト・シェーダーのファイル
             public ulong[] hashes;              // モデル入りのフォルダは重いので計算しない（null）
             public int kind;        // 0 その他 / 1 モデル入り / 2 ツール・シェーダー / 3 アニメ・設定
             public long bytes;
@@ -1680,11 +1768,14 @@ namespace PackageBundlerTool
         Action<List<Pick>> done;
         Vector2 scroll;
         string watch;
+        List<string> extras;
         bool hasSearch;
         double lastRepaint;
 
         public static void Show(string watch, List<string> extras, Action<List<Pick>> done)
         {
+            // 2 つ開くと、先に開いた方が探した結果とずれるので、開いていたものは閉じる
+            foreach (var old in Resources.FindObjectsOfTypeAll<ProjectPickWindow>()) old.Close();
             var list = new List<Node>();
             try
             {
@@ -1711,6 +1802,7 @@ namespace PackageBundlerTool
             w.roots = list;
             w.done = done;
             w.watch = watch;
+            w.extras = extras;
             w.minSize = new Vector2(820, 240 + 22 * Math.Min(list.Count, 14));
             w.hasSearch = (!string.IsNullOrEmpty(watch) && Directory.Exists(watch)) || extras.Count > 0;
             if (w.hasSearch) OriginIndex.Start(watch, extras);
@@ -1782,6 +1874,7 @@ namespace PackageBundlerTool
             {
                 var guids = new List<Guid>();
                 var hashes = new List<ulong>();
+                var code = new HashSet<Guid>();
                 bool hash = n.kind != 1;
                 try
                 {
@@ -1797,11 +1890,21 @@ namespace PackageBundlerTool
                             if (t.StartsWith("guid:") && Guid.TryParseExact(t.Substring(5).Trim(), "N", out g)) break;
                         }
                         if (g == Guid.Empty) continue;
+                        ulong h = 0;
+                        if (hash)
+                        {
+                            // ほかのアプリが開いていて読めないファイルがあっても、残りは調べる
+                            try { h = OriginIndex.HashFile(f); }
+                            catch (IOException) { continue; }
+                            catch (UnauthorizedAccessException) { continue; }
+                        }
                         guids.Add(g);
-                        if (hash) hashes.Add(OriginIndex.HashFile(f));
+                        if (hash) hashes.Add(h);
+                        if (CodeExt.Contains(Path.GetExtension(f))) code.Add(g);
                     }
                 }
                 catch (Exception) { }
+                n.code = code;
                 n.guids = guids.ToArray();
                 n.hashes = hash ? hashes.ToArray() : null;
                 n.scanned = true;
@@ -1827,6 +1930,7 @@ namespace PackageBundlerTool
                     if (n.hashes != null && n.hashes[k] == h.Value) { equal.TryGetValue(h.Key, out c); equal[h.Key] = c + 1; }
                 }
             }
+            if (n.hashes == null) CompareTied(overlap, equal);
             int best = -1, bestEq = -1, bestOv = -1;
             foreach (var kv in overlap)
             {
@@ -1846,9 +1950,51 @@ namespace PackageBundlerTool
             bool coversOriginal = bestOv * 2 >= cand.guids.Length;
             bool mostlyOriginal = bestOv * 2 >= n.guids.Length;
             if (!coversOriginal && !mostlyOriginal) return;
+            // 1 つのフォルダに別のパッケージやスクリプトも入っているときは、一致したパッケージのファイルだけにすると
+            // 残りが抜けてしまうので、フォルダを丸ごと登録する
+            if (!NeedsWholeFolders(OriginIndex.DisplayName(cand)))
+            {
+                var own = new HashSet<Guid>(cand.guids);
+                if (n.guids.Any(g => !own.Contains(g) && (inv.ContainsKey(g) || (n.code != null && n.code.Contains(g))))) return;
+            }
             n.match = best;
             n.matchFrom = cand.path;
             if (!n.nameEdited) n.pkgName = OriginIndex.DisplayName(cand);
+        }
+
+        /// <summary>
+        /// モデル入りのフォルダは全部の中身を比べると重いので、同じくらい合うパッケージ（v1.0 と v1.1 など）が
+        /// 2 つ以上あるときに、その間で中身が違うファイルだけを比べる（古い版が、新しい版の名前で登録されないように）
+        /// </summary>
+        static void CompareTied(Dictionary<int, int> overlap, Dictionary<int, int> equal)
+        {
+            if (overlap.Count < 2) return;
+            int top = overlap.Values.Max();
+            var tied = overlap.Where(x => x.Value == top).Select(x => x.Key).ToList();
+            if (tied.Count < 2) return;
+            var maps = tied.ToDictionary(i => i, i => OriginIndex.ToMap(OriginIndex.Cands[i]));
+            var differ = new List<FileInfo>();
+            var ids = new Dictionary<string, Guid>();
+            foreach (var g in maps[tied[0]].Keys)
+            {
+                ulong first = maps[tied[0]][g], other;
+                if (!tied.Any(i => maps[i].TryGetValue(g, out other) && other != first)) continue;
+                var ap = AssetDatabase.GUIDToAssetPath(g.ToString("N"));
+                if (string.IsNullOrEmpty(ap) || !File.Exists(ap)) continue;
+                var fi = new FileInfo(ap);
+                differ.Add(fi); ids[fi.FullName] = g;
+            }
+            foreach (var fi in differ.OrderBy(x => x.Length).Take(20))   // 小さいものから。多いときも、待たせない
+            {
+                ulong h;
+                try { h = OriginIndex.HashFile(fi.FullName); } catch (Exception) { continue; }
+                foreach (var i in tied)
+                {
+                    ulong v; int c;
+                    if (!maps[i].TryGetValue(ids[fi.FullName], out v) || v != h) continue;
+                    equal.TryGetValue(i, out c); equal[i] = c + 1;
+                }
+            }
         }
 
         void OnEnable() { EditorApplication.update += Tick; }
@@ -1857,6 +2003,8 @@ namespace PackageBundlerTool
         void Tick()
         {
             if (roots == null) return;
+            // 前の探し物が残っている間に場所を変えて開いたときは、終わってから探し直す
+            if (hasSearch && !OriginIndex.Running && (!OriginIndex.Done || OriginIndex.Watch != watch)) OriginIndex.Start(watch, extras);
             bool changed = false;
             if (OriginIndex.Done && OriginIndex.Watch == watch)
             {
@@ -2202,20 +2350,20 @@ namespace PackageBundlerTool
             return n;
         }
 
-        static int[] Version(string path)
+        static long[] Version(string path)
         {
             return Regex.Matches(Clean(path), @"\d+").Cast<Match>()
-                .Select(m => { int v; return int.TryParse(m.Value, out v) ? v : 0; })
+                .Select(m => { long v; return long.TryParse(m.Value, out v) ? v : 0; })
                 .ToArray();
         }
 
-        static int Compare(int[] a, int[] b)
+        static int Compare(long[] a, long[] b)
         {
             int len = Math.Max(a.Length, b.Length);
             for (int i = 0; i < len; i++)
             {
-                int x = i < a.Length ? a[i] : 0;
-                int y = i < b.Length ? b[i] : 0;
+                long x = i < a.Length ? a[i] : 0;
+                long y = i < b.Length ? b[i] : 0;
                 if (x != y) return x.CompareTo(y);
             }
             return 0;
@@ -3433,7 +3581,8 @@ namespace PackageBundlerTool
         {
             bool update = it.verdict.kind == UpdateJudge.Kind.Update;
             NoticeUi.CheckRow(card, update ? it.verdict.from : null, it.src.path, it.src.path.Replace('\\', '/'),
-                update && it.verdict.modified > 0 ? Txt.F("upd_modified", it.verdict.modified) : "", it.on, v => { it.on = v; UpdateButton(); });
+                it.verdict.modified > 0 && (update || it.verdict.kind == UpdateJudge.Kind.Unknown)
+                    ? Txt.F(update ? "upd_modified" : "upd_differs", it.verdict.modified) : "", it.on, v => { it.on = v; UpdateButton(); });
         }
 
         static string ShortName(string path) { return VersionUtil.Label(path); }
@@ -3518,10 +3667,22 @@ namespace PackageBundlerTool
         public static PlanResult Plan(List<string> order, HashSet<int> picked, Func<string, bool> exists)
         {
             var r = new PlanResult();
-            var wanted = new HashSet<Guid>(picked.SelectMany(i => OriginIndex.Get(order[i]).guids));
+            var guids = new Guid[order.Count][];
+            for (int i = 0; i < order.Count; i++)
+            {
+                try { guids[i] = OriginIndex.Get(order[i]).guids; }
+                catch (Exception e)
+                {
+                    if (picked.Contains(i)) throw new IOException(Path.GetFileName(order[i]) + "\n" + e.Message, e);
+                    // 選んでいないものが壊れていても、選んだものは入れられる
+                    guids[i] = new Guid[0];
+                    Debug.LogWarning("[PackageBundler] " + Path.GetFileName(order[i]) + ": " + e.Message);
+                }
+            }
+            var wanted = new HashSet<Guid>(picked.SelectMany(i => guids[i]));
             var winner = new Dictionary<Guid, int>();
             for (int i = 0; i < order.Count; i++)
-                foreach (var g in OriginIndex.Get(order[i]).guids)
+                foreach (var g in guids[i])
                     if (wanted.Contains(g)) winner[g] = i;
             var use = new HashSet<int>(picked);
             foreach (var kv in winner.Where(x => !picked.Contains(x.Value)))
@@ -3661,7 +3822,7 @@ namespace PackageBundlerTool
     public class UnityPackageBundler : EditorWindow
     {
         /// <summary>ツールのバージョン（配布パッケージのファイル名・README もここから作る）</summary>
-        public const string Version = "1.0.0";
+        public const string Version = "1.0.1";
         internal const string ScriptGuid = "3f5e7a9c1b2d4e6f8a0c2e4f6b8d0a17";
 
         const string PrefTab = "PackageBundler.Tab";
@@ -3728,8 +3889,7 @@ namespace PackageBundlerTool
         void OnFocus()
         {
             JaFont.Check();
-            // 別の Unity で一覧を変えた場合にも追従する（名前入力中は作り直さない）
-            if (renaming || (nameRow != null && nameRow.style.display == DisplayStyle.Flex)) return;
+            // 別の Unity で一覧を変えた場合にも追従する（入力中の名前はそのまま残る）
             cfg = BundlerConfigStore.Load();
             if (sourcesBox != null) RefreshAll();
         }
@@ -3851,6 +4011,7 @@ namespace PackageBundlerTool
 
         void SelectTab(int i)
         {
+            if (i != currentTab) HideNameRow();
             currentTab = i;
             EditorPrefs.SetInt(PrefTab, i);
             for (int j = 0; j < pages.Length; j++)
@@ -4079,7 +4240,9 @@ namespace PackageBundlerTool
                 var dir = string.IsNullOrEmpty(cfg.outputPath) ? "" : Path.GetDirectoryName(cfg.outputPath);
                 var name = string.IsNullOrEmpty(cfg.outputPath) ? "MyStarterBundle" : Path.GetFileNameWithoutExtension(cfg.outputPath);
                 var p = EditorUtility.SaveFilePanel(Txt.Tr("pick_output"), dir, name, "unitypackage");
-                if (!string.IsNullOrEmpty(p)) { cfg.outputPath = Norm(p); Save(); RefreshAll(); }
+                if (string.IsNullOrEmpty(p)) return;
+                if (cfg.lastBuildOutput.Length == 0) cfg.lastBuildOutput = cfg.outputPath;   // v1.0.0 までの記録を引き継ぐ
+                cfg.outputPath = Norm(p); Save(); RefreshAll();
             });
             watchPathLabel = PathRow(card, "lbl_watch", () =>
             {
@@ -4389,7 +4552,7 @@ namespace PackageBundlerTool
             bool built = !string.IsNullOrEmpty(cfg.outputPath) && File.Exists(cfg.outputPath);
             // 外した行が残っている間は「変更を保存」のまま（保存で一覧から消える）
             bool pendingRemove = cfg.sources.Any(x => x.removed);
-            bool upToDate = built && cfg.lastBuildSignature == Signature() && !pendingRemove && !SelfOutdated(cfg);
+            bool upToDate = built && SameAsBuilt(cfg) && !pendingRemove && !SelfOutdated(cfg);
             bool canBuild = (cfg.sources.Any(x => x.Live) || pendingRemove) && !string.IsNullOrEmpty(cfg.outputPath);
 
             buildButton.text = Txt.Tr(!built ? "btn_build_new" : upToDate ? "btn_build_done" : "btn_build_save");
@@ -4409,6 +4572,7 @@ namespace PackageBundlerTool
         {
             var preset = SelectedPreset;
             bool isAll = preset == null;
+            nameLabel.text = Txt.Tr(renaming ? "lbl_rename" : "lbl_new_name");
 
             // プルダウン
             var choices = new List<string> { Txt.Tr("preset_all") };
@@ -4568,7 +4732,7 @@ namespace PackageBundlerTool
             var p = SelectedPreset;
             if (p == null) return;
             p.off.Clear();
-            if (!on) p.off.AddRange(cfg.sources.Where(s => s.Live).Select(s => s.id));
+            if (!on) p.off.AddRange(cfg.sources.Select(s => s.id));   // 「まとめる」タブでオフのものも
             Save();
             RefreshAll();
         }
@@ -4706,12 +4870,14 @@ namespace PackageBundlerTool
 
         void AddExtracted(List<string> refs, string zip)
         {
+            cfg = BundlerConfigStore.Load();   // 選択画面を出している間に、一覧が変わっていることがある
             foreach (var r in Enumerable.Reverse(refs))
             {
                 string real;
                 if (!TryExtract(r, out real)) continue;
                 AddSource(real, Norm(zip));
             }
+            ReloadAll();
         }
 
         /// <summary>1 つだけ使う場面（差し替え・更新版）。zip なら取り出してから渡す。</summary>
@@ -4750,12 +4916,24 @@ namespace PackageBundlerTool
 
         void SetSourcePath(BundlerSource s, string real, string origin)
         {
-            KeepVersion(s);
-            s.path = Norm(real);
-            s.origin = origin ?? "";
-            Save();
+            // 選択画面を出している間に一覧が読み直されていることがあるので、今の一覧の同じ行を使う
+            cfg = BundlerConfigStore.Load();
+            s = cfg.sources.FirstOrDefault(x => x.id == s.id);
+            if (s != null && cfg.sources.Any(x => x != s && !x.removed && SamePath(x.path, real)))
+            {
+                EditorUtility.DisplayDialog(Txt.Tr("dlg_title"), Txt.Tr("dlg_dup"), Txt.Tr("dlg_ok"));
+                s = null;
+            }
+            if (s != null)
+            {
+                KeepVersion(s);
+                s.path = Norm(real);
+                s.origin = origin ?? "";
+                Save();
+            }
             CleanupExtracted();
             RefreshAll();
+            ReloadAll();
         }
 
         bool TryListZip(string zip, out List<string> refs)
@@ -4808,6 +4986,7 @@ namespace PackageBundlerTool
         void AddFromProject(List<ProjectPickWindow.Pick> picks)
         {
             if (picks == null || picks.Count == 0) return;
+            cfg = BundlerConfigStore.Load();   // 選択画面を出している間に、一覧が変わっていることがある
             var dir = Path.Combine(ZipUtil.ExtractRoot, "_Project");
             var skipped = new List<string>();
             int added = 0;   // 新しく追加したものは、選んだ順のまま一番上に入れる
@@ -4855,7 +5034,14 @@ namespace PackageBundlerTool
                     }
 
                     // 前に同じフォルダから書き出したものが一覧にあれば、それを新しい中身にする
-                    var prev = cfg.sources.FirstOrDefault(x => SamePath(x.path, dst));
+                    // 別のプロジェクトの、名前が同じだけの別物なら、上書きしないで番号を付ける
+                    BundlerSource prev;
+                    for (int k = 2; ; k++)
+                    {
+                        prev = cfg.sources.FirstOrDefault(x => SamePath(x.path, dst));
+                        if (prev == null || SameContents(prev.path, mine)) break;
+                        dst = Norm(Path.Combine(dir, ZipUtil.Safe(name) + " (" + k + ").unitypackage"));
+                    }
                     if (prev != null)
                     {
                         KeepVersion(prev);
@@ -4908,8 +5094,21 @@ namespace PackageBundlerTool
             RefreshAll();
             if (currentTab != 0) SelectTab(0);
             if (added > 0) ScrollToTop();
+            ReloadAll();
             if (skipped.Count > 0)
                 EditorUtility.DisplayDialog(Txt.Tr("dlg_title"), Txt.F("proj_skipped", string.Join("\n", skipped)), Txt.Tr("dlg_ok"));
+        }
+
+        /// <summary>path が、同じフォルダを前に書き出したものと言えるか（ファイルの半分以上が同じ GUID）</summary>
+        static bool SameContents(string path, Dictionary<Guid, ulong> mine)
+        {
+            if (!File.Exists(path)) return true;   // もうないので、失うものもない
+            try
+            {
+                var old = OriginIndex.ToMap(OriginIndex.Get(path));
+                return mine.Keys.Count(old.ContainsKey) * 2 >= Math.Min(mine.Count, old.Count);
+            }
+            catch (Exception) { return false; }
         }
 
         static void MoveInto(string tmp, string dst)
@@ -4970,11 +5169,13 @@ namespace PackageBundlerTool
             if (BundleJob.Running) return false;
             // 中身は保存済みと同じで、外した行を片付けるだけなら作り直さない
             bool built = !string.IsNullOrEmpty(cfg.outputPath) && File.Exists(cfg.outputPath);
-            if ((built && cfg.lastBuildSignature == Signature() && !SelfOutdated(cfg)) || !cfg.sources.Any(x => x.Live))
+            bool same = built && SameAsBuilt(cfg) && !SelfOutdated(cfg);
+            if (same || !cfg.sources.Any(x => x.Live))
             {
                 PurgeRemoved();
                 RefreshAll();
-                ShowBadge();
+                if (same) ShowBadge();
+                else if (built) EditorUtility.DisplayDialog(Txt.Tr("dlg_title"), Txt.Tr("dlg_no_live"), Txt.Tr("dlg_ok"));
                 return true;
             }
 
@@ -4995,7 +5196,8 @@ namespace PackageBundlerTool
         {
             var cfg = BundlerConfigStore.Load();
             if (change != null) change(cfg);
-            if (SamePath(cfg.outputPath, outPath)) cfg.lastBuildSignature = signature;
+            cfg.lastBuildSignature = signature;
+            cfg.lastBuildOutput = outPath;
             cfg.bundledSelf = InstalledAsPackage ? "" : Version;
             var gone = new HashSet<string>(cfg.sources.Where(x => x.removed && removed.Contains(x.id)).Select(x => x.id));
             cfg.sources.RemoveAll(x => gone.Contains(x.id));
@@ -5008,7 +5210,8 @@ namespace PackageBundlerTool
         /// <summary>srcs を合成して、裏で outPath に書き出す。結果のログを返す（できなかったら知らせて null）</summary>
         /// <param name="key">job_save（まとめパッケージの保存）か job_import（インポートの準備）</param>
         /// <param name="prepare">書き出す前に裏で行うこと（zip から取り出して srcs を置き換えるなど）</param>
-        static async System.Threading.Tasks.Task<string> BuildTo(BundlerConfig cfg, List<string> srcs, string outPath, string key, Action prepare = null)
+        static async System.Threading.Tasks.Task<string> BuildTo(BundlerConfig cfg, List<string> srcs, string outPath, string key, Action prepare = null,
+            HashSet<int> only = null, HashSet<string> skip = null)
         {
             if (srcs.Count == 0 || BundleJob.Running) return null;
 
@@ -5031,7 +5234,7 @@ namespace PackageBundlerTool
                 var job = BundleJob.Run(key, () =>
                 {
                     if (prepare != null) prepare();
-                    return Bundler.Build(srcs, outFull, extras, BundleJob.Report, temporary: key == "job_import");
+                    return Bundler.Build(srcs, outFull, extras, BundleJob.Report, only, skip, temporary: key == "job_import");
                 });
                 RefreshButtons();
                 var log = await job;
@@ -5065,7 +5268,19 @@ namespace PackageBundlerTool
             {
                 // 一部だけ: 選んだものだけで一時パッケージを作ってインポート
                 var tmp = Path.GetFullPath(Path.Combine(Application.dataPath, "../Temp/PackageBundler_Selected.unitypackage"));
-                var built = await BuildTo(cfg, selected.Select(s => s.path).Reverse().ToList(), tmp, "job_import");
+                // 選んでいないパッケージの方が優先されるファイルは、プロジェクトにもうあるなら入れない（古い中身で上書きしないため）
+                var srcs = selected.Select(s => s.path).Reverse().ToList();
+                var order = enabledSources.Where(s => File.Exists(s.path) || selected.Contains(s)).Select(s => s.path).Reverse().ToList();
+                var picked = new HashSet<int>(srcs.Select(p => order.IndexOf(p)));
+                var inProject = new HashSet<string>(AssetDatabase.GetAllAssetPaths().Select(AssetDatabase.AssetPathToGUID));
+                var only = new HashSet<int>();
+                var skip = new HashSet<string>();
+                var built = await BuildTo(cfg, srcs, tmp, "job_import", () =>
+                {
+                    var plan = PartialImport.Plan(order, picked, inProject.Contains);
+                    srcs.Clear(); srcs.AddRange(plan.sources);
+                    only.UnionWith(plan.only); skip.UnionWith(plan.skip);
+                }, only, skip);
                 RefreshButtons();
                 if (built == null) return;
                 ImportLog.Begin(tmp, selected);
@@ -5073,7 +5288,7 @@ namespace PackageBundlerTool
                 return;
             }
 
-            bool upToDate = File.Exists(cfg.outputPath) && cfg.lastBuildSignature == Signature() && !SelfOutdated(cfg);
+            bool upToDate = File.Exists(cfg.outputPath) && SameAsBuilt(cfg) && !SelfOutdated(cfg);
             if (!upToDate)
             {
                 int r = EditorUtility.DisplayDialogComplex(Txt.Tr("dlg_title"),
@@ -5085,7 +5300,7 @@ namespace PackageBundlerTool
             }
             if (!File.Exists(cfg.outputPath)) return;
             // 「このままインポート」で古いまとめを入れたときは、今の一覧の版が入ったわけではないので記録しない
-            if (cfg.lastBuildSignature == Signature()) ImportLog.Begin(cfg.outputPath, selected);
+            if (SameAsBuilt(cfg)) ImportLog.Begin(cfg.outputPath, selected);
             AssetDatabase.ImportPackage(cfg.outputPath, interactiveImport);
         }
 
@@ -5142,7 +5357,7 @@ namespace PackageBundlerTool
         internal static bool IsSaved(BundlerConfig cfg)
         {
             return !string.IsNullOrEmpty(cfg.outputPath) && File.Exists(cfg.outputPath)
-                && !cfg.sources.Any(x => x.removed) && cfg.lastBuildSignature == Signature(cfg);
+                && !cfg.sources.Any(x => x.removed) && SameAsBuilt(cfg);
         }
 
         /// <summary>このプロジェクトで選んでいるプリセットで入れるもの</summary>
@@ -5155,6 +5370,13 @@ namespace PackageBundlerTool
         }
 
         string Signature() { return Signature(cfg); }
+
+        /// <summary>今の保存先に、今の一覧の中身で保存してあるか（保存先を変えたあとは、別のファイルなので false）</summary>
+        internal static bool SameAsBuilt(BundlerConfig cfg)
+        {
+            return cfg.lastBuildSignature == Signature(cfg)
+                && (string.IsNullOrEmpty(cfg.lastBuildOutput) || SamePath(cfg.lastBuildOutput, cfg.outputPath));
+        }
 
         static string Signature(BundlerConfig cfg)
         {
@@ -5237,7 +5459,7 @@ namespace PackageBundlerTool
             if (picked.Count == 0) return true;
 
             string outPath = cfg.outputPath;
-            var removed = new HashSet<string>(cfg.sources.Where(x => x.removed).Select(x => x.id));
+            var removed = new HashSet<string>();   // ×で外した行は「変更を保存」を押すまで残す（元に戻せるように）
             var live = cfg.sources.Where(x => x.Live).Reverse().ToList();
             var srcs = live.Select(x => { var f = picked.FirstOrDefault(y => y.id == x.id); return f != null ? f.to : x.path; }).ToList();
             var log = await BuildTo(cfg, srcs, outPath, "job_save", () =>
@@ -5293,7 +5515,7 @@ namespace PackageBundlerTool
                     var full = FindNewer(sources, listed, watch, true);
                     lock (scanLock) scanResult = full;
                 }
-                catch (Exception e) { Debug.LogWarning("[Package Bundler] 更新版の確認に失敗しました: " + e.Message); }
+                catch (Exception e) { Debug.LogWarning("[PackageBundler] " + Txt.F("upd_error", e.Message)); }
                 finally
                 {
                     scanFull = false;
