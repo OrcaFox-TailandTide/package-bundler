@@ -1,6 +1,6 @@
 # Package Bundler 説明書
 
-**バージョン 1.0.0**　／　Author: OrcaFox（Tail＆Tide）
+**バージョン 1.0.1**　／　Author: OrcaFox（Tail＆Tide）
 
 こんなことができる Unity エディタ拡張です！
 
@@ -51,10 +51,10 @@
 
 ### A. .unitypackage で入れる
 
-1. BOOTH でダウンロードした `PackageBundler_v1.0.0.zip` を解凍する
+1. BOOTH でダウンロードした `PackageBundler_v1.0.1.zip` を解凍する
 2. Unity でプロジェクトを開く
 3. メニュー「Assets → Import Package → Custom Package...」を選ぶ
-4. 解凍したフォルダの `PackageBundler_v1.0.0.unitypackage` を選んで「Import」
+4. 解凍したフォルダの `PackageBundler_v1.0.1.unitypackage` を選んで「Import」
 
 ファイルを Unity の「Project」ウィンドウにドラッグ＆ドロップしても入れられます。
 
@@ -111,10 +111,12 @@ A の方法で入れていた場合、`Assets/PackageBundler` は自動で取り
 3. 「**登録する**」（3）を押す
 
 - 初回は、名前とチェックが入るまで数分かかることがあります。その間は、上にバーが出ます。
-- 衣装やアバターなどは、最初はオフになっています。一緒に入れたいときはオンにしてください。
+- 衣装やアバターなど、3D モデルが入ったフォルダは、最初はオフになっています（ツールも入っているフォルダはオンです）。一緒に入れたいときはオンにしてください。
 - パッケージ名には、元の `.unitypackage` が PC で見つかれば元の名前（右に「元の名前」と出ます）、見つからなければフォルダ名が入ります。番号以外を書き換えると、更新版のお知らせが出なくなります。
 - **もとからあるファイルを自分で変えた場合**: 変えた状態のまま入ります。
 - **自分で新しくファイルを足した場合**: 「元の名前」と出ているものには入りません。入れたいときは、足したファイルを `Assets` のすぐ下に作った別のフォルダに移して、そのフォルダも登録してください。
+- **1 つのフォルダに、ほかの商品や自分で足したスクリプト・シェーダーも入っている場合**: フォルダごと、フォルダの名前で入ります。
+- 別のプロジェクトから、名前が同じで中身が違うフォルダを登録すると、「名前 (2)」として追加します。前に登録したものは残ります。
 - VCC で入れたツールは、ここには出ません。新しいプロジェクトでも VCC で入れてください。
 
 <a id="usage-build"></a>
@@ -298,13 +300,16 @@ A の方法で入れていた場合、`Assets/PackageBundler` は自動で取り
 Unity のメニュー「Window → General → Console」を開いて、赤いエラーがないか確認してください。ほかのツールのエラーが原因のこともあります。
 
 **更新版のお知らせやポップアップが出ない**
-[更新版の探し方](#update-search)に合っているか確認してください。見つからないときは「差し替え」で手動で入れ替えられます。ポップアップは、「起動時に更新を確認する」がオフのときと、「変更を保存」を押していない変更があるときは出ません。
+[更新版の探し方](#update-search)に合っているか確認してください。見つからないときは「差し替え」で手動で入れ替えられます。ポップアップは、「起動時に更新を確認する」がオフのとき、まとめパッケージをまだ作っていないとき、「変更を保存」を押していない変更があるときは出ません。
 
 **別の商品が「更新版」として出る**
 名前が番号だけ違い、同じファイルをたくさん同梱している商品で起きることがあります。ポップアップではチェックを外してください。
 
 **メニューに Package Bundler が 2 つ出る**
 VCC 版が入っているプロジェクトに、.unitypackage 版（またはそれを含むまとめパッケージ）を入れると起きます。`Assets/PackageBundler` フォルダを削除してください。
+
+**「パッケージが途中で切れているか、壊れています」と出る**
+ダウンロードが途中で止まったファイルなどで出ます。一緒に出る名前のファイルをダウンロードし直して、「差し替え」で入れ替えてください。前に作ったまとめパッケージは、そのまま残っています。
 
 **「ファイルが見つかりません」と出る**
 登録したファイルを移動・削除しています。「参照先を変更」で選び直すか、× で外してください。
@@ -341,6 +346,14 @@ VCC 版が入っているプロジェクトに、.unitypackage 版（または�
 <a id="history"></a>
 
 ## 7. 更新履歴
+- **1.0.1**　不具合を修正
+  - 途中で切れたり壊れたりしたパッケージがあると、中身の欠けたまとめパッケージができる
+  - 「このプロジェクトから追加」で、名前が同じ別のパッケージが上書きされる
+  - 「このプロジェクトから追加」で、複数の商品や自分のスクリプトが入ったフォルダの一部しか入らない
+  - 保存先を変えたあと、まだ保存していないのに「保存済み」と出る
+  - 選ぶ画面を開いている間に追加したものや、差し替えたものが、一覧から消える
+  - プリセットで一部だけ入れるとき、ほかのパッケージと共通のファイルが古い中身に戻る
+  - そのほか、更新版の判定や表示などの細かい不具合
 - **1.0.0**
   - 更新版をポップアップで知らせて、まとめパッケージとプロジェクトに入れられるように
   - 新しく追加したものを、一覧からそのままインポートできるように（一覧の一番上に入ります）
@@ -358,10 +371,10 @@ VCC 版が入っているプロジェクトに、.unitypackage 版（または�
 **Package Bundler** makes one *bundle package* from the tools in an existing project or from the BOOTH packages you downloaded, and lets you import it into a new project with one click. Presets let you choose what to import for each avatar.
 
 - **Requirements**: Unity 2022.3.22f1 (VRChat), Windows recommended.
-- **Install** (choose one): import `PackageBundler_v1.0.0.unitypackage` via *Assets → Import Package → Custom Package...*, or add `https://orcafox-tailandtide.github.io/package-bundler/index.json` to VCC / ALCOM. Installing the VCC version removes the old `Assets/PackageBundler` folder.
+- **Install** (choose one): import `PackageBundler_v1.0.1.unitypackage` via *Assets → Import Package → Custom Package...*, or add `https://orcafox-tailandtide.github.io/package-bundler/index.json` to VCC / ALCOM. Installing the VCC version removes the old `Assets/PackageBundler` folder.
 - **Open**: *Tools → Package Bundler*. Switch the language with the toggle at the top right.
-- **Bundle tab**: drop packages (or BOOTH .zip files as they are) anywhere in the window, drag ≡ to reorder (higher entries win when files overlap), replace or remove them (*Undo* is available until you save), and press *Build bundle* / *Save changes*. *Add from this project* registers tools already in the open project (found original packages keep their names). Newer versions found next to your packages or in the update search folder are shown with a *Replace* button. Detection compares names and contents and can be wrong, so check the name before replacing. New packages go to the top of the list, and a package that is not in the open project yet shows *Import* once instead of *Replace*. The bundle is saved in the background.
-- **Update popups**: after Unity starts, the tool checks for downloaded updates in the background. It first offers to update the bundle, then to import the updated packages into the open project. Packages turned off in the selected preset are not listed, and packages whose installed version can't be determined are listed unchecked. No popup appears while the list has unsaved changes. Turn off *Check for updates at startup* to stop the popups at startup; opening the tool from the menu still checks.
+- **Bundle tab**: drop packages (or BOOTH .zip files as they are) anywhere in the window, drag ≡ to reorder (higher entries win when files overlap), replace or remove them (*Undo* is available until you save), and press *Build bundle* / *Save changes*. *Add from this project* registers tools already in the open project (found original packages keep their names). A folder that also holds other products or your own scripts is added as a whole, under the folder name. Newer versions found next to your packages or in the update search folder are shown with a *Replace* button. Detection compares names and contents and can be wrong, so check the name before replacing. New packages go to the top of the list, and a package that is not in the open project yet shows *Import* once instead of *Replace*. The bundle is saved in the background.
+- **Update popups**: after Unity starts, the tool checks for downloaded updates in the background. It first offers to update the bundle, then to import the updated packages into the open project. Packages turned off in the selected preset are not listed, and packages whose installed version can't be determined are listed unchecked. No popup appears before you build the bundle or while the list has unsaved changes. Turn off *Check for updates at startup* to stop the popups at startup; opening the tool from the menu still checks.
 - **Updating this tool**: when a new version is out, a band at the top opens BOOTH. Download the zip into the update search folder and the button becomes *Import*. The tool asks GitHub for the latest version number once per Unity session, when its window is first opened, and sends no project or package information.
 - **New project**: import the bundle file via *Assets → Import Package → Custom Package...* (this tool is included by default). With the VCC version, add Package Bundler in VCC and use the Import tab. The list and presets are saved per PC, not per project.
 - **Import tab**: pick or create a preset, check the packages to include (changes are saved automatically), and press *Import*. Files already in the project are overwritten, and there is no undo. The chosen preset is remembered per project.
